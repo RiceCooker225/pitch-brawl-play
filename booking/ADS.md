@@ -46,6 +46,16 @@ Real photos of your treatment room usually beat designed pictures. If you have a
 
 Meta rejects ads that guess at someone's health ("Do *you* have back pain?"), so the text above doesn't do that. Keep it that way if you change it.
 
+## Before the booking site is live: a "Call now" ad
+This works straight away with no website. People tap **Call now** and the shop phone rings.
+
+- Picture: `ad-menu-1080x1350.png`
+- Text:
+  > Treat yourself this week 💆 Massage, acupuncture and cupping at Stockland Rockhampton, next to Bright Eyes. Neck & shoulder from $65, whole body massage $105. HICAPS health fund claiming on the spot. Open till 9pm Thursdays. Tap Call now to book 📞
+- When boosting: Goal **Get more calls**, button **Call now**, number **(07) 4921 1516**.
+
+Someone has to be there to answer the phone. If calls might be missed, choose **Get more messages** with a **Send message** button instead, and reply in Messenger.
+
 ## Easy way: Boost a post (10 min)
 1. On the Magic Massage Facebook Page, make a post with **one picture** and the **primary text** from above.
 2. Press **Boost post**.
