@@ -3912,6 +3912,17 @@ function PBAI(C){
   // (slack up to CLOSE_SLACK) is taken rather than carrying it on into him. RUSH: one of theirs through on my goal (the
   // ball at his feet, RUSH_R px or nearer, none of my teammates goal side of him) and nothing struck yet: the keeper comes
   // off his line toward him, to RUSH_GAP px short of the ball (at most RUSH_MAX px out), closing the angle
+  // v30.6 (the user picked "the Insane computer in 2v2 shooting sooner instead of dribbling into the keeper", asked in
+  // v25.9 as "in 2v2 insane, the ai takes too much time to shoot and it just pushed into keeper"): near their goal (FIN_R)
+  // with no shot good enough for the rules above, Hard and Insane shoot anyway once a man of theirs will be at the ball
+  // within FIN_FOE ticks of me, or once I've had it there FIN_T ticks: the best corner their keeper only just reaches
+  // (FIN_SLACK; FIN_STRAIGHT a straight one at a computer keeper, Curve off), a field player of theirs judged as reading
+  // it FIN_DEF_HR ticks late (one standing in its way still blocks it: the path has him in it). Once chosen it's kept
+  // FIN_HOLD ticks (FIN_HYST more slack), so it isn't dropped for a dribble the next tick, as it was. gs/striker.js,
+  // the Insane striker v people (person-marked computers), 12 x 3 min each: goals a minute 0.47 -> 0.78 (Normal people),
+  // 0.42 -> 0.61 (Hard), 0.53 -> 0.61 (their keeper a computer), Curve off 0.22 -> 0.28; shots up; long dribbles near
+  // goal with Curve off 0.67 -> 0.36 a minute; 1v1 about the same
+  let FIN_R = 260, FIN_FOE = 10, FIN_T = 45, FIN_SLACK = 24, FIN_STRAIGHT = 12, FIN_SEE = 3, FIN_DEF_HR = 8, FIN_HOLD = 14, FIN_HYST = 12, finJudge = false;
   let CLOSE_R = 210, CLOSE_SLACK = 12, RUSH_R = 180, RUSH_GAP = 55, RUSH_MAX = 50, RUSH_WIDE = 60, KEEP_BACK_R = 200, CLOSE_MIN_S = 0.55, PRESS_FOLLOW = 45, PRESS_SIDE = -0.3;
   let KEEP_PRESS = 22, KEEP_PRESS_LATE = 10, KP_MARGIN = 4, KP_RCAP = 4, KP_RECHECK = 1;   // (v27.3: KP_MARGIN 0 -> 4, see the wait below)   // (v25 "control their timing": KEEP_PRESS_LATE 15 -> 10, no press when he'd get there well after the man; 0-8 got him there first a little more often, conceded no less, and lost the press on a ball right by him with a man coming, t kpt24)
   // v25 ("in 2v2 they keep walking the ball inside their og"): a keeper caught up the pitch ran back after a ball
@@ -4218,7 +4229,8 @@ function PBAI(C){
       for (const o of G.players){
         if (o.team === team) continue;
         if (kzx != null && o.role === 'keeper' && o.ctrl === 'ai' && Math.abs(q.x - kzx) > THRU_KZONE) continue;   // a computer keeper stays in his area
-        const R0 = hr && (o.ctrl === 'human' || o.ctrl === 'remote') ? Math.max(o.react || 0, hr) : o.react;   // o.react: a person's measured reaction (learning)
+        let R0 = hr && (o.ctrl === 'human' || o.ctrl === 'remote') ? Math.max(o.react || 0, hr) : o.react;
+        if (finJudge && o.role !== 'keeper') R0 = Math.max(R0 || 0, FIN_DEF_HR);   // (o.react: a person's measured reaction (learning); v30.6: a finish: a field player has to read it first)
         const R = rcap != null ? Math.min(R0 || 0, rcap) : R0;   // (rcap: a keeper's pass assumes they read it at least this quickly)
         // (v28.48, "the 2v2 striker with no curls basically always kicks the ball into keeper": a computer keeper's reach
         // as it really is, SHOT_KREACH of contact (KEEP_REACH_HI), for a shot that won't curl (Curve off): judged at 0.92
@@ -4766,6 +4778,13 @@ function PBAI(C){
     if (!best && CLOSE_R && distGoal < CLOSE_R && !mem.spPen && !(straight && CLOSE_STRAIGHT == null)){
       best = pickShot(G, ST, t, p, th, L, B, team, oppGoal, straight ? CLOSE_STRAIGHT : CLOSE_SLACK, mem.aimPref || 0, true);
       if (best){ best.limit = Math.max(CLOSE_SLACK, best.slack) + 6; best.br = 'close'; }
+    }
+    if (FIN_R && distGoal < FIN_R && nMe < 8){ if (!mem.finLast || G.frame - mem.finLast > 15) mem.finAt = G.frame; mem.finLast = G.frame; }
+    const finHeld = mem.finShot && G.frame - mem.finShot <= FIN_HOLD;
+    if (!best && FIN_R && L.see <= FIN_SEE && distGoal < FIN_R && !mem.spPen && mem.finLast === G.frame && (finHeld || nFoe - nMe < FIN_FOE || G.frame - mem.finAt >= FIN_T)){
+      finJudge = true; try { best = pickShot(G, ST, t, p, th, L, B, team, oppGoal, (straight ? FIN_STRAIGHT : FIN_SLACK) + (finHeld ? FIN_HYST : 0), mem.aimPref || 0, true); } finally { finJudge = false; }
+      if (best && !finHeld) mem.finShot = G.frame;
+      if (best){ best.limit = Math.max(straight ? FIN_STRAIGHT : FIN_SLACK, best.slack) + 6; best.br = 'finish'; }
     }
     // 2. pass to a teammate who is better placed
     for (const o of passOptions(G, ST, t, p, th, B, team, dir, mates)){
@@ -5705,7 +5724,7 @@ function PBAI(C){
     if ('thru' in o) THRU_PASS = o.thru; if ('thruAhead' in o) THRU_AHEAD = o.thruAhead; if ('recvReact' in o) RECV_REACT = o.recvReact; if ('passAdv' in o) PASS_ADV = o.passAdv;
     if ('passSafe' in o) PASS_SAFE = o.passSafe; if ('keepLineup' in o) KEEP_LINEUP = o.keepLineup; if ('careful' in o) KEEP_CAREFUL = o.careful; if ('ptol' in o) KEEP_PTOL = o.ptol; if ('kzone' in o) THRU_KZONE = o.kzone; if ('thruMargin' in o) THRU_MARGIN = o.thruMargin;
     if ('shotHr' in o) SHOT_HR = o.shotHr; if ('endGuard' in o) END_GUARD = o.endGuard; if ('cutback' in o) CUTBACK = o.cutback; if ('backpass' in o) BACKPASS = o.backpass; if ('leadRun' in o) LEAD_RUN = o.leadRun; if ('barge' in o) BARGE_R = o.barge; if ('slideAi' in o) SLIDE_AI = o.slideAi; if ('control' in o) KEEP_CONTROL = o.control; if ('slideGap' in o) SLIDE_GAP = o.slideGap; if ('postAim' in o) POST_AIM = o.postAim; if ('bargeGs' in o) BARGE_GS = o.bargeGs; if ('bargeSolo' in o) BARGE_SOLO = o.bargeSolo; if ('slideSolo' in o) SLIDE_SOLO = o.slideSolo;
-    if ('pressFollow' in o) PRESS_FOLLOW = o.pressFollow; if ('pressSide' in o) PRESS_SIDE = o.pressSide; if ('rushWide' in o) RUSH_WIDE = o.rushWide; if ('backR' in o) KEEP_BACK_R = o.backR; if ('closeMinS' in o) CLOSE_MIN_S = o.closeMinS; if ('closeR' in o) CLOSE_R = o.closeR; if ('closeSlack' in o) CLOSE_SLACK = o.closeSlack; if ('rushR' in o) RUSH_R = o.rushR; if ('rushGap' in o) RUSH_GAP = o.rushGap; if ('rushMax' in o) RUSH_MAX = o.rushMax;
+    if ('pressFollow' in o) PRESS_FOLLOW = o.pressFollow; if ('pressSide' in o) PRESS_SIDE = o.pressSide; if ('rushWide' in o) RUSH_WIDE = o.rushWide; if ('backR' in o) KEEP_BACK_R = o.backR; if ('closeMinS' in o) CLOSE_MIN_S = o.closeMinS; if ('closeR' in o) CLOSE_R = o.closeR; if ('finR' in o) FIN_R = o.finR; if ('finFoe' in o) FIN_FOE = o.finFoe; if ('finT' in o) FIN_T = o.finT; if ('finSlack' in o) FIN_SLACK = o.finSlack; if ('finStraight' in o) FIN_STRAIGHT = o.finStraight; if ('finSee' in o) FIN_SEE = o.finSee; if ('finDefHr' in o) FIN_DEF_HR = o.finDefHr; if ('finHold' in o) FIN_HOLD = o.finHold; if ('finHyst' in o) FIN_HYST = o.finHyst; if ('closeSlack' in o) CLOSE_SLACK = o.closeSlack; if ('rushR' in o) RUSH_R = o.rushR; if ('rushGap' in o) RUSH_GAP = o.rushGap; if ('rushMax' in o) RUSH_MAX = o.rushMax;
     if ('kpress' in o) KEEP_PRESS = o.kpress; if ('kpressLate' in o) KEEP_PRESS_LATE = o.kpressLate; if ('kpMargin' in o) KP_MARGIN = o.kpMargin; if ('kpRcap' in o) KP_RCAP = o.kpRcap; if ('kpRecheck' in o) KP_RECHECK = o.kpRecheck;
     if ('clearSmart' in o) CLEAR_SMART = o.clearSmart; if ('clearFwd' in o) CLEAR_FWD = o.clearFwd; if ('clearFar' in o) CLEAR_FAR = o.clearFar; if ('clearTurn' in o) CLEAR_TURN = o.clearTurn; if ('clearTurnFree' in o) CLEAR_TURN_FREE = o.clearTurnFree; if ('kpIntoFoe' in o) KP_INTOFOE = o.kpIntoFoe; if ('kpFoeR' in o) KP_FOE_R = o.kpFoeR; if ('kpFoeCos' in o) KP_FOE_COS = o.kpFoeCos; if ('kpCommit' in o) KP_COMMIT = o.kpCommit; if ('kpCommitZone' in o) KP_COMMIT_ZONE = o.kpCommitZone; if ('kpCommitLate' in o) KP_COMMIT_LATE = o.kpCommitLate; if ('kpFront' in o) KP_FRONT = o.kpFront; if ('kpDeflect' in o) KP_DEFLECT = o.kpDeflect; if ('kpAvoid' in o) KP_AVOID = o.kpAvoid; if ('kpSafeKick' in o) KP_SAFEKICK = o.kpSafeKick; if ('kpGside' in o) KP_GSIDE = o.kpGside; if ('kpDive' in o) KP_DIVE = o.kpDive; if ('kpDiveLine' in o) KP_DIVE_LINE = o.kpDiveLine; if ('kpDiveAi' in o) KP_DIVE_AI = o.kpDiveAi; if ('kpDiveP' in o) KP_DIVE_P = o.kpDiveP; if ('kpDiveTight' in o) KP_DIVE_TIGHT = o.kpDiveTight; if ('shotBlock' in o) SHOT_BLOCK = o.shotBlock; if ('sbP' in o) SB_P = o.sbP;
     if ('show' in o) SHOW = o.show; if ('showD' in o) SHOW_D = o.showD;
@@ -10296,6 +10315,8 @@ const TOOLP = ['teamPanel', 'puPanel', 'keysPanel'];   // the set-up panels: one
 // understand"): each update a short headline, each change one short line: [kind, where, what]. Kinds: new, fix, better,
 // change. Every release adds its entry here (notes.md, release routine)
 const PATCH = [
+  {v: '30.6', d: '29 Nov 2026', title: 'A sharper computer striker', items: [
+    ['better', 'Football 2v2', 'Hard and Insane strikers shoot sooner instead of dribbling into you.']]},
   {v: '30.5', d: '29 Nov 2026', title: 'Fixes: win chances and possession', items: [
     ['fix', 'Win chances', 'No longer stuck on the last football match in other games.'],
     ['fix', 'Possession', 'Counts who has the ball, like real football.'],
@@ -12338,7 +12359,7 @@ function notePing(id, seq){
 // v27.9 ("my screen is just in game while my friend started the game"): a guest on another version of the game than
 // the host's threw every snapshot away (they didn't fit: guestApply) and sat on the first picture. Each says its
 // version now; not the same, both are told to refresh
-const NET_VER = '30.5';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
+const NET_VER = '30.6';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
 const pingOf = id => { const v = NET.host ? NET.pingMs.get(id) : NET.pn.get(id); return typeof v === 'number' && isFinite(v) ? v : null; };
 function pingLine(){   // for the box on the pitch: "Ping · you 84 ms · Sam 120 ms"
   const L = NET.lobby; if (!L || !Array.isArray(L.pl) || !L.pl.length) return '';
