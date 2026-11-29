@@ -17,6 +17,12 @@ These ads show up while people scroll their Facebook and Instagram feeds around 
 | `ad-thursday-1080x1350.png` | Feed. The late-night Thursday angle |
 | `ad-square-1080x1080.png` | Feed, if you only want one picture |
 | `ad-story-1080x1920.png` | Stories and Reels (full screen) |
+| `ad-christmas-video-1080x1350.mp4` | **Christmas.** 10-second animated video for the feed, with gold baubles and twinkling stars |
+| `ad-christmas-1080x1350.png` | Christmas, still picture version |
+| `ad-fancy-video-1080x1350.mp4` | Same dark-and-gold look without Christmas, animated (use it after Christmas) |
+| `ad-fancy-1080x1350.png` | Dark-and-gold still picture |
+
+Videos usually catch more eyes in the feed than still pictures. Facebook plays them on mute, so these work without sound.
 
 Real photos of your treatment room usually beat designed pictures. If you have a nice one, send it and I'll make it into an ad too.
 
@@ -45,6 +51,13 @@ Real photos of your treatment room usually beat designed pictures. If you have a
 - Link: `https://YOUR-SITE/?service=whole-body-60&utm_source=facebook&utm_campaign=whole-body`
 
 Meta rejects ads that guess at someone's health ("Do *you* have back pain?"), so the text above doesn't do that. Keep it that way if you change it.
+
+## Christmas ad (run now until about 24 December)
+- Video: `ad-christmas-video-1080x1350.mp4` (or the `ad-christmas` picture)
+- Text:
+  > This Christmas, unwrap calm 🎄✨ Treat yourself before the Christmas rush at Magic Massage, Stockland Rockhampton, next to Bright Eyes. Neck & shoulder $65 · Whole body massage $105 · Hot stone $125. HICAPS health fund claiming on the spot, and we're open till 9pm Thursdays. Tap Call now to book 📞
+- Button: **Call now**, (07) 4921 1516. Change it to **Book now** with the website link once the booking site is live.
+- Stop it on about 24 December, then switch to the `ad-fancy` version.
 
 ## Before the booking site is live: a "Call now" ad
 This works straight away with no website. People tap **Call now** and the shop phone rings.
