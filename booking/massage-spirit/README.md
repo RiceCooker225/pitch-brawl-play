@@ -5,18 +5,25 @@ Its own Facebook Page. Prices are on its own price list (`massage-spirit-price-l
 
 From the shop's price list: HICAPS and gift vouchers available. Most treatments have two prices, relaxation and remedial (e.g. $60/$65).
 
-**Still needed from the shop:** the real logo (the badge here is a stand-in), opening hours, and the shop's email.
+**Still needed from the shop:** opening hours and the shop's email. The "Massage Spirit" lettering follows the coral-red slanted lettering on the shop's price list. Send the real logo file if there is one.
 
 ## Files
 
 | File | Use |
 |---|---|
-| `spirit-christmas-video-1080x1350.mp4` | Christmas video ad for the feed (10 s, music-box *Silent Night*: our own recording of the public-domain tune) |
+| `spirit-christmas-video-1080x1350.mp4` | Christmas video ad for the feed (10 s, upbeat marimba *Jingle Bells* with sleigh bells: our own recording of the public-domain tune) |
 | `massage-spirit-price-list.jpg` | The shop's price list, for reference |
 | `spirit-christmas-1080x1350.png` | Same ad as a still picture |
-| `massage-spirit-profile-1080.png` | Instagram and Facebook profile picture |
+| `massage-spirit-profile-1080.png` | Instagram and Facebook profile picture (coral red, so it looks nothing like Magic Massage's cream logo) |
 
-The design is deliberately **green and gold**, while Magic Massage is brown and gold. Both shops are in the same centre and their ads reach the same people, so they shouldn't look like the same ad twice. Massage Spirit leads with **"Give the gift of calm"** and foot care. Magic Massage leads with **"Unwrap calm"**, hot stone and late-night Thursdays.
+The two shops are in the same centre and their ads reach the same people, so they're designed to look nothing alike:
+
+| | Magic Massage | Massage Spirit |
+|---|---|---|
+| Look | Dark brown and gold, elegant, centred | Bright cream, coral red and palm leaves (from its price list), bold, left-aligned |
+| Headline | "This Christmas, unwrap calm." | "Give the gift of calm." |
+| Prices shown as | Gold columns | Gift tags |
+| Music | Slow music-box *Silent Night* | Upbeat marimba *Jingle Bells* |
 
 ## Post text (copy and paste)
 
