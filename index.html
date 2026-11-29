@@ -3635,8 +3635,13 @@ function PBCORE(){
       const d = D[p.di], dx = b.x - d.x, dy = b.y - d.y, r = b.radius + d.radius + 4;
       if (dx * dx + dy * dy <= r * r){ if (p.team === 2) t2 = true; else if (p.team) t1 = true; else t0 = true; touch(G, p, false); }
     }
-    const st = G.stats;
-    if (t0 + t1 + t2 > 1) st.contest++; else if (t0) st.poss[0]++; else if (t1) st.poss[1]++; else if (t2) st.poss[2]++; else st.free++;
+    // (v30.5, "i think theres a possession or winrate bug": possession was only the ticks a team alone had a man within
+    // reach of it, both near was "contested" (3v3: 19% · contested 58% · 23%). Now as football counts it: the ball is a
+    // team's from when one of theirs has it alone till the other side has it alone; contest still counted, not shown)
+    const st = G.stats, n = t0 + t1 + t2;
+    if (n === 1) st.ctl = t0 ? 0 : t1 ? 1 : 2;
+    if (n > 1) st.contest++;
+    if (st.ctl != null) st.poss[st.ctl]++; else st.free++;
   }
   const SHOT_LOOK = 200, SHOT_RE = 4, SHOT_RE_T = 150;
   // v27.9 ("saves doesnt show"): a kick that wasn't on target as it was struck (curled in after it with aftertouch, or
@@ -6508,6 +6513,8 @@ function onEvent(s, e){
   }
 }
 const nameOf = (s, p) => { if (!p) return ''; const i = s.info.get(p.id); return i && i.name ? i.name : KIT[p.team].name; };
+// (v30.4.1) a computer by its team, where two teams' computers meet in one line ("Computer is hit by Computer")
+const teamName = (s, p) => { const n = nameOf(s, p); return n === 'Computer' && KIT[p.team] ? `${KIT[p.team].name} computer` : n; };
 // the ball off a goal post: a 'ting'; in from there with nobody touching it in between (2.5 s at most, not an own
 // goal) and the goal is a banger (e.post, shown as BANGER! and sent to online guests with the goal)
 const POSTS = new WeakMap();
@@ -7486,7 +7493,7 @@ function triResults(s){
   const t = el('table', 'tri3t'), head = el('tr'); head.append(el('td', 'm', '')); for (const k of order) head.append(el('td', 'h', nm(k))); t.append(head);
   const row = (label, f) => { const tr = el('tr'); tr.append(el('td', 'm', label)); for (const k of order) tr.append(el('td', null, String(f(k)))); t.append(tr); };
   row('Goals', k => G.score[k]); row('Let in', k => M.conc[k]); row('Shots', k => st.shots[k]); row('On target', k => st.sot[k]);
-  const tot = (st.poss[0] || 0) + (st.poss[1] || 0) + (st.poss[2] || 0) + (st.contest || 0) || 1; row('Possession', k => Math.round(100 * (st.poss[k] || 0) / tot) + '%');
+  const tot = (st.poss[0] || 0) + (st.poss[1] || 0) + (st.poss[2] || 0) || 1; row('Possession', k => Math.round(100 * (st.poss[k] || 0) / tot) + '%');
   if (st.fouls && (st.fouls[0] || st.fouls[1] || st.fouls[2])) row('Fouls', k => st.fouls[k] || 0);
   box.append(t);
   if (st.best) box.append(el('div', 'motm', `Fastest goal ${Math.round(st.best.v)} km/h`));
@@ -7684,8 +7691,8 @@ function gameMode(game, online){
   M.goal = (s, e) => M.point(s, e.team, e.pid, e.why || 'kill');
   M.hit = (s, e) => {
     const G = s.G, by = playerById(G, e.pid), v = playerById(G, e.vid);
-    if (e.caught){ sfx.save(); say(`CAUGHT! ${by ? nameOf(s, by) : ''} catches it: ${v ? nameOf(s, v) : 'the thrower'} ${v && v.out ? 'is out' : 'loses a life'}`); popFx('catch', e.pid, 0, 0, 0, false); }   // (v29.6: CAUGHT!, not SAVE!: a catch bounces it back and costs the thrower)
-    else { sfx.post(1.6); say(`${v ? nameOf(s, v) : 'Someone'} ${e.out ? 'is OUT' : 'is hit'}${by ? ' by ' + nameOf(s, by) : ''}${e.out ? '' : ` · ${e.lives} ${e.lives === 1 ? 'life' : 'lives'} left`}`); fx.shake = Math.max(fx.shake, e.out ? 7 : 4); }
+    if (e.caught){ sfx.save(); say(`CAUGHT! ${by ? teamName(s, by) : ''} catches it: ${v ? teamName(s, v) : 'the thrower'} ${v && v.out ? 'is out' : 'loses a life'}`); popFx('catch', e.pid, 0, 0, 0, false); }   // (v29.6: CAUGHT!, not SAVE!: a catch bounces it back and costs the thrower)
+    else { sfx.post(1.6); say(`${v ? teamName(s, v) : 'Someone'} ${e.out ? 'is OUT' : 'is hit'}${by ? ' by ' + teamName(s, by) : ''}${e.out ? '' : ` · ${e.lives} ${e.lives === 1 ? 'life' : 'lives'} left`}`); fx.shake = Math.max(fx.shake, e.out ? 7 : 4); }
     if (v){ const d = (s.view ? s.G : s.G).discs[v.di]; if (d) dustFx(d, 0, -1); }
   };
   M.ev = (s, e) => {
@@ -10177,9 +10184,9 @@ function clockText(G){
   return [G.sp && G.state === 1 ? (G.sp.kind === 'pen' ? 'Penalty' : 'Free kick') : G.state === 0 ? 'Kick off' : 'Time', fmt(t), false];
 }
 function possession(st){
-  const a = st.poss[0], b = st.poss[1], c = st.contest, tot = a + b + c;
+  const a = st.poss[0] || 0, b = st.poss[1] || 0, tot = a + b;   // (v30.5: the ball is whoever had it last; [a, 0, b] kept for the records)
   if (!tot) return [50, 0, 50];
-  const pa = Math.round(a / tot * 100), pc = Math.round(c / tot * 100); return [pa, pc, Math.max(0, 100 - pa - pc)];
+  const pa = Math.round(a / tot * 100); return [pa, 0, 100 - pa];
 }
 function updateUI(){
   const s = sess;
@@ -10215,7 +10222,7 @@ function updateUI(){
   setText('clockLabel', lab); setText('clock', txt); if (shown.ot !== ot){ shown.ot = ot; clockBox.classList.toggle('ot', ot); }
   if (shown.late !== lateKey){ shown.late = lateKey; clockBox.classList.toggle('late', lateKey > 0); clockBox.classList.toggle('end', lateKey === 2); }
   const st = s.kind === 'guest' ? s.stats : G.stats, showStats = !s.mode && !!st;
-  setHidden('stats', !showStats);
+  setHidden('stats', !showStats); if (!showStats) setHidden('wpRow', true);   // (v30.4.1: the win chances are football's; another game or a drill after a match showed that match's, frozen)
   if (showStats){
     setText('stSh0', st.shots[0]); setText('stSh1', st.shots[1]); setText('stOn0', st.sot[0]); setText('stOn1', st.sot[1]);
     const sv = st.saves || [0, 0]; setText('stSv0', sv[0]); setText('stSv1', sv[1]);
@@ -10233,7 +10240,7 @@ function updateUI(){
         const key = [w[0], w[1], w[2], KIT[0].color, KIT[1].color].join();
         if (shown.wbar !== key){ shown.wbar = key; $('wbA').style.width = w[0] + '%'; $('wbD').style.width = (w[2] || 0) + '%'; $('wbB').style.width = w[1] + '%'; $('wbA').style.background = KIT[0].color; $('wbB').style.background = KIT[1].color; } } }
     const [pa, pc, pb] = possession(st);
-    setText('stPo0', pa + '%'); setText('stPo1', pb + '%'); setText('stCo', `· contested ${pc}%`);
+    setText('stPo0', pa + '%'); setText('stPo1', pb + '%'); setText('stCo', pc ? `· contested ${pc}%` : '');
     const key = [pa, pc, pb, KIT[0].color, KIT[1].color].join();
     if (shown.pbar !== key){ shown.pbar = key; $('pbA').style.width = pa + '%'; $('pbC').style.width = pc + '%'; $('pbB').style.width = pb + '%'; $('pbA').style.background = KIT[0].color; $('pbB').style.background = KIT[1].color; }
   }
@@ -10289,6 +10296,10 @@ const TOOLP = ['teamPanel', 'puPanel', 'keysPanel'];   // the set-up panels: one
 // understand"): each update a short headline, each change one short line: [kind, where, what]. Kinds: new, fix, better,
 // change. Every release adds its entry here (notes.md, release routine)
 const PATCH = [
+  {v: '30.5', d: '29 Nov 2026', title: 'Fixes: win chances and possession', items: [
+    ['fix', 'Win chances', 'No longer stuck on the last football match in other games.'],
+    ['fix', 'Possession', 'Counts who has the ball, like real football.'],
+    ['fix', 'Dodgeball', 'Says whose computer got hit.']]},
   {v: '30.4', d: '25 Nov 2026', title: 'Old version numbers back', items: [
     ['change', 'Versions', 'Back to the old numbers: 30.4 comes after 30.3. No more 26.0.']]},
   {v: '30.3', d: '24 Nov 2026', title: 'Smarter computer, clearer help', items: [
@@ -11321,7 +11332,7 @@ function showResults(R, s, after){
     if (Array.isArray(R.po) && (+R.po[0] || +R.po[1])) row(+R.po[0] || 0, 'Hit the post', +R.po[1] || 0);
     if (Array.isArray(R.fo) && (+R.fo[0] || +R.fo[1])) row(+R.fo[0] || 0, 'Fouls', +R.fo[1] || 0);
     if (Array.isArray(R.yc) && (+R.yc[0] || +R.yc[1])) row(+R.yc[0] || 0, 'Yellow cards', +R.yc[1] || 0);
-    row(R.poss[0] + '%', `Possession · contested ${R.poss[1]}%`, R.poss[2] + '%'); row(R.passes[0], 'Passes', R.passes[1]);
+    row(R.poss[0] + '%', R.poss[1] ? `Possession · contested ${R.poss[1]}%` : 'Possession', R.poss[2] + '%'); row(R.passes[0], 'Passes', R.passes[1]);
     box.append(t);
     if (Array.isArray(R.pl) && R.pl.length){   // when each shot hit the post, by team like the goals
       const pl = el('div', 'goals posts'), cols = [[], []];
@@ -12327,7 +12338,7 @@ function notePing(id, seq){
 // v27.9 ("my screen is just in game while my friend started the game"): a guest on another version of the game than
 // the host's threw every snapshot away (they didn't fit: guestApply) and sat on the first picture. Each says its
 // version now; not the same, both are told to refresh
-const NET_VER = '30.4';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
+const NET_VER = '30.5';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
 const pingOf = id => { const v = NET.host ? NET.pingMs.get(id) : NET.pn.get(id); return typeof v === 'number' && isFinite(v) ? v : null; };
 function pingLine(){   // for the box on the pitch: "Ping · you 84 ms · Sam 120 ms"
   const L = NET.lobby; if (!L || !Array.isArray(L.pl) || !L.pl.length) return '';
