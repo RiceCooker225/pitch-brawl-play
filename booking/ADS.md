@@ -30,7 +30,7 @@ Real photos of your treatment room usually beat designed pictures. If you have a
 
 **Ad 1: prices** (with `ad-menu` and `ad-story`)
 - Primary text:
-  > Treat yourself this week 💆 Massage, acupuncture and cupping at Stockland Rockhampton, next to Bright Eyes. Neck & shoulder from $65, whole body massage $105. HICAPS health fund claiming on the spot. See the free times and book online in under a minute 👇
+  > Treat yourself this week 💆 Massage, reflexology and cupping at Stockland Rockhampton, opposite Woolworths. Neck & shoulders from $60, whole body massage $100. HICAPS health fund rebates on remedial massage. See the free times and book online in under a minute 👇
 - Headline: `Book a massage in under a minute`
 - Description: `Stockland Rockhampton · HICAPS available`
 - Button: **Book now**
@@ -38,15 +38,15 @@ Real photos of your treatment room usually beat designed pictures. If you have a
 
 **Ad 2: Thursday late nights** (with `ad-thursday`)
 - Primary text:
-  > Open till 9pm every Thursday 🌙 Book an after-work massage at Magic Massage, Stockland Rockhampton. Whole body, hot stone, sports and pregnancy massage, plus acupuncture and cupping. HICAPS available. Pick your time online 👇
+  > Open till 9pm every Thursday 🌙 Book an after-work massage at Magic Massage, Stockland Rockhampton. Remedial, relaxation, hot stone and pregnancy massage, plus reflexology, cupping and dry needling. HICAPS available. Pick your time online 👇
 - Headline: `Late-night massage, Thursdays till 9pm`
 - Button: **Book now**
 - Link: `https://YOUR-SITE/?utm_source=facebook&utm_campaign=thursday&utm_content=late-night`
 
 **Ad 3: whole body** (with `ad-square`). The link opens straight on the time picker:
 - Primary text:
-  > An hour of calm at Stockland Rockhampton ✨ Whole body massage, 60 minutes, $105. Choose relaxing or firm pressure. Book your time online and claim on HICAPS when you visit 👇
-- Headline: `Whole body massage, 60 min $105`
+  > An hour of calm at Stockland Rockhampton ✨ Whole body massage, 60 minutes, $100. Choose relaxing or firm pressure. Book your time online 👇
+- Headline: `Whole body massage, 60 min $100`
 - Button: **Book now**
 - Link: `https://YOUR-SITE/?service=whole-body-60&utm_source=facebook&utm_campaign=whole-body`
 
@@ -55,7 +55,19 @@ Meta rejects ads that guess at someone's health ("Do *you* have back pain?"), so
 ## Christmas ad (run now until about 24 December)
 - Video: `ad-christmas-video-1080x1350.mp4` (or the `ad-christmas` picture)
 - Text:
-  > This Christmas, unwrap calm 🎄✨ Treat yourself, or give the gift of a massage. 🎁 Gift vouchers available at Magic Massage, Stockland Rockhampton, next to Bright Eyes. Neck & shoulder $65 · Whole body massage $105 · Hot stone $125. HICAPS health fund claiming on the spot, and we're open till 9pm Thursdays. Tap Call now to book 📞
+  > 🎄 Christmas Gift Idea 🎄
+  >
+  > Christmas shopping, end-of-year rush… time for a break! 💆‍♀️💆‍♂️
+  >
+  > Give yourself or someone you love the gift of relaxation. 🎁 Gift vouchers available!
+  >
+  > 💆 Neck & shoulders $60 · Whole body $100 · Hot stone $115
+  > 💳 HICAPS health fund rebates on remedial massage
+  > 📍 Shop 97, Stockland Rockhampton (opposite Woolworths)
+  > ⏰ Open 7 days · late nights till 9pm Thursdays
+  > 📞 Call (07) 4921 1516 to book
+  >
+  > #Rockhampton #StocklandRockhampton #Massage #ChristmasGift
 - Button: **Call now**, (07) 4921 1516. Change it to **Book now** with the website link once the booking site is live.
 - Stop it on about 24 December, then switch to the `ad-fancy` version.
 
@@ -64,7 +76,7 @@ This works straight away with no website. People tap **Call now** and the shop p
 
 - Picture: `ad-menu-1080x1350.png`
 - Text:
-  > Treat yourself this week 💆 Massage, acupuncture and cupping at Stockland Rockhampton, next to Bright Eyes. Neck & shoulder from $65, whole body massage $105. HICAPS health fund claiming on the spot. Open till 9pm Thursdays. Tap Call now to book 📞
+  > Treat yourself this week 💆 Massage, reflexology and cupping at Stockland Rockhampton, opposite Woolworths. Neck & shoulders from $60, whole body massage $100. HICAPS and gift vouchers available. Open till 9pm Thursdays. Tap Call now to book 📞
 - When boosting: Goal **Get more calls**, button **Call now**, number **(07) 4921 1516**.
 
 Someone has to be there to answer the phone. If calls might be missed, choose **Get more messages** with a **Send message** button instead, and reply in Messenger.

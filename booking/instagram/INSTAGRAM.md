@@ -12,12 +12,12 @@ You can run up to 5 Instagram accounts from one phone and switch between them. E
 | **Category** | Massage Service |
 | **Email** | magicmassagerockhampton@gmail.com |
 | **Phone** | (07) 4921 1516 |
-| **Address** | Shop 097, Stockland Rockhampton, 120-311 Yaamba Rd, Park Avenue QLD 4701 |
+| **Address** | Shop 97, Stockland Rockhampton, cnr Yaamba Rd & Highway One, North Rockhampton QLD 4701 |
 
 **Bio** (copy and paste, it's under Instagram's 150-character limit):
 ```
-💆 Massage · Acupuncture · Cupping
-📍 Shop 097, Stockland Rockhampton
+💆 Remedial · Relaxation · Hot stone
+📍 Shop 97, Stockland Rockhampton
 💳 HICAPS · 🎁 Gift vouchers
 ⏰ Open 7 days · Thu till 9pm
 ```

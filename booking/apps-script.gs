@@ -14,8 +14,8 @@
 var SETTINGS = {
   businessName: 'Magic Massage Rockhampton',
   phone: '(07) 4921 1516',
-  address: 'Shop 097, Stockland Rockhampton, 120-311 Yaamba Rd, Park Avenue QLD 4701 (next to Bright Eyes, near Woolworths)',
-  policy: 'Pay at the shop after your treatment. HICAPS health fund claiming available.',
+  address: 'Shop 97, Stockland Rockhampton, cnr Yaamba Rd & Highway One, North Rockhampton QLD 4701 (opposite Woolworths)',
+  policy: 'Pay at the shop after your treatment. HICAPS health fund rebates and gift vouchers available.',
   notifyEmail: '',        // where new-booking emails go. Empty = the Google account you deploy with.
   emailCustomers: true,   // email customers a confirmation when they give an email address
   bufferMinutes: 15,      // break after each massage. Keep the same as bufferMinutes in index.html.

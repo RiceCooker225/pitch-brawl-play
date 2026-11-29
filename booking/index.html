@@ -9,11 +9,11 @@
      Change the shop name, the description and the two web addresses.
      =================================================================== -->
 <title>Magic Massage Rockhampton · Book online</title>
-<meta name="description" content="Remedial, deep tissue, sports, pregnancy and hot stone massage, acupuncture and cupping at Stockland Rockhampton. HICAPS health fund claiming. Book online in under a minute.">
+<meta name="description" content="Remedial, relaxation, pregnancy and hot stone massage, reflexology, cupping and dry needling at Stockland Rockhampton, opposite Woolworths. HICAPS health fund rebates and gift vouchers. Book online in under a minute.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Magic Massage Rockhampton">
 <meta property="og:title" content="Magic Massage Rockhampton · Book online">
-<meta property="og:description" content="At Stockland Rockhampton. See free times and book in under a minute. HICAPS health fund claiming available.">
+<meta property="og:description" content="At Stockland Rockhampton, opposite Woolworths. See free times and book in under a minute. HICAPS and gift vouchers available.">
 <meta property="og:url" content="https://ricecooker225.github.io/pitch-brawl-play/booking/">
 <meta property="og:image" content="https://ricecooker225.github.io/pitch-brawl-play/booking/og.png">
 <meta property="og:image:width" content="1200">
@@ -33,8 +33,8 @@ window.CONFIG = {
   shortName: "Magic Massage",          // shown in the top bar
   phone: "(07) 4921 1516",
   email: "magicmassagerockhampton@gmail.com",
-  address: "Shop 097, Stockland Rockhampton, 120-311 Yaamba Rd, Park Avenue QLD 4701",
-  locationNote: "Inside Stockland Rockhampton, next to Bright Eyes, near Woolworths.",
+  address: "Shop 97, Stockland Rockhampton, cnr Yaamba Rd & Highway One, North Rockhampton QLD 4701",
+  locationNote: "Inside Stockland Rockhampton, opposite Woolworths.",
   mapsUrl: "",                 // optional: paste your Google Maps share link
 
   currency: "$",               // shown before prices
@@ -62,75 +62,93 @@ window.CONFIG = {
     thu: ["09:00", "21:00"],
     fri: ["09:00", "17:30"],
     sat: ["09:00", "17:00"],
-    sun: ["09:30", "17:00"]
+    sun: ["09:30", "16:00"]
   },
   closedDates: ["2026-12-25"],   // public holidays etc.
 
   // Text at the top of the page
-  intro: "Remedial, deep tissue, sports, pregnancy and hot stone massage, plus acupuncture and cupping, inside Stockland Rockhampton. Pick a time and you're booked.",
-  badges: ["HICAPS health fund claiming", "Qualified therapists", "Instant confirmation"],
+  intro: "Remedial, relaxation, pregnancy and hot stone massage, plus reflexology, cupping and dry needling, inside Stockland Rockhampton. Pick a time and you're booked.",
+  badges: ["HICAPS health fund rebates", "Gift vouchers", "Instant confirmation"],
 
   // Your treatments, in the order shown. "group" puts them under a heading.
   // "id" is used in ad links (?service=whole-body-60), so keep it simple.
   services: [
-    { group: "Full body", id: "whole-body", name: "Whole body massage",
-      desc: "Relaxing or firm, tailored to you. Ask for remedial or deep tissue work on the spots that need it.",
-      options: [ { minutes: 60, price: 105 }, { minutes: 90, price: 155 } ] },
-    { group: "Full body", id: "hot-stone", name: "Hot stone massage",
-      desc: "Warm stones and slow strokes to melt deep muscle tension.",
-      options: [ { minutes: 60, price: 125 }, { minutes: 90, price: 175 } ] },     // CHECK: price list says "$175 / 60mins"
-    { group: "Full body", id: "sports", name: "Sports massage",
-      desc: "Optimise performance, recover faster and help prevent injuries.",
-      options: [ { minutes: 60, price: 105 } ] },
-    { group: "Full body", id: "pregnancy", name: "Pregnancy massage",
-      desc: "Gentle care to ease back pain, swelling and muscle discomfort, from the second trimester.",
-      options: [ { minutes: 60, price: 105 } ] },
-    { group: "Full body", id: "lymphatic", name: "Lymphatic drainage massage",
-      desc: "Gentle therapy to support circulation and reduce swelling and puffiness.",
-      options: [ { minutes: 60, price: 105 } ] },
-    { group: "Full body", id: "massage-cupping", name: "Massage with cupping",
-      desc: "Massage combined with cupping to release tight, knotted muscles.",
-      options: [ { minutes: 60, price: 105 } ] },
-
-    { group: "Focus areas", id: "neck-shoulder", name: "Neck & shoulder",
+    { group: "Relaxation massage", id: "whole-body", name: "Whole body massage",
+      desc: "Full body massage, relaxing or firm. Tell us where you need it most.",
+      options: [ { minutes: 60, price: 100 }, { minutes: 90, price: 150 } ] },
+    { group: "Relaxation massage", id: "whole-body-foot", name: "Whole body + foot",
+      desc: "Our full body massage finished with a relaxing foot massage.",
+      options: [ { minutes: 90, price: 150 }, { minutes: 120, price: 195 } ] },
+    { group: "Relaxation massage", id: "neck-shoulders", name: "Neck & shoulders",
       desc: "A quick fix for the spot where most tension lives.",
-      options: [ { minutes: 30, price: 65 } ] },
-    { group: "Focus areas", id: "head-neck-shoulder", name: "Head, neck & shoulder",
-      desc: "Ease headaches, a stiff neck and tight shoulders.",
-      options: [ { minutes: 45, price: 85 } ] },
-    { group: "Focus areas", id: "neck-shoulder-back", name: "Neck, shoulder & back",
+      options: [ { minutes: 30, price: 60 } ] },
+    { group: "Relaxation massage", id: "back", name: "Back",
+      desc: "Focused work on a tight, tired back.",
+      options: [ { minutes: 30, price: 60 } ] },
+    { group: "Relaxation massage", id: "neck-shoulders-head", name: "Neck, shoulders & head",
+      desc: "Ease a stiff neck, tight shoulders and a busy head.",
+      options: [ { minutes: 45, price: 80 } ] },
+    { group: "Relaxation massage", id: "neck-shoulders-back", name: "Neck, shoulders & back",
       desc: "Upper body focus for desk workers and sore backs.",
-      options: [ { minutes: 45, price: 85 } ] },
-    { group: "Focus areas", id: "back-legs", name: "Back & legs",
-      desc: "Loosen a tight back and tired, heavy legs.",
-      options: [ { minutes: 45, price: 85 } ] },
-    { group: "Focus areas", id: "reflexology", name: "Foot reflexology",
-      desc: "Pressure-point foot massage to relax the whole body.",
-      options: [ { minutes: 45, price: 85 }, { minutes: 60, price: 105 } ] },
-    { group: "Focus areas", id: "feet-neck-shoulder", name: "Feet, neck & shoulders",
-      desc: "Reflexology plus neck and shoulder massage in one visit.",
-      options: [ { minutes: 60, price: 105 }, { minutes: 90, price: 155 } ] },     // CHECK: price list says "$155 / 60mins"
+      options: [ { minutes: 45, price: 80 }, { minutes: 60, price: 100 } ] },
+    { group: "Relaxation massage", id: "upper-body", name: "Neck, shoulders, back, arms & head",
+      desc: "The whole upper body in one session.",
+      options: [ { minutes: 60, price: 100 } ] },
+    { group: "Relaxation massage", id: "back-hips-legs", name: "Back, hips & legs",
+      desc: "Loosen a tight back, hips and tired, heavy legs.",
+      options: [ { minutes: 45, price: 80 }, { minutes: 60, price: 100 } ] },
+    { group: "Relaxation massage", id: "pregnancy", name: "Pregnancy massage",
+      desc: "Gentle, fully supported massage to ease back pain and swelling, from the second trimester.",
+      options: [ { minutes: 60, price: 100 }, { minutes: 90, price: 150 } ] },
 
-    { group: "Acupuncture & cupping", id: "acupuncture", name: "Acupuncture or dry needling",
-      desc: "Needling to release muscle tension, improve movement and manage pain.",
-      options: [ { minutes: 45, price: 105 }, { minutes: 60, price: 130 } ] },
-    { group: "Acupuncture & cupping", id: "cupping", name: "Cupping (fire or vacuum)",
-      desc: "Suction cups to lift and loosen tight muscle and fascia.",
-      options: [ { minutes: 30, price: 60 } ] }
+    { group: "Remedial massage (health fund rebate)", id: "remedial", name: "Remedial massage",
+      desc: "Targeted treatment for pain, tightness and injuries. Claim on your health fund with HICAPS.",
+      options: [ { minutes: 30, price: 65 }, { minutes: 45, price: 85 }, { minutes: 60, price: 105 },
+                 { minutes: 75, price: 130 }, { minutes: 90, price: 155 }, { minutes: 120, price: 200 } ] },
+
+    { group: "Foot care", id: "reflexology", name: "Reflexology (foot & calf)",
+      desc: "Pressure-point foot and calf massage to relax the whole body.",
+      options: [ { minutes: 45, price: 80 }, { minutes: 60, price: 100 } ] },
+    { group: "Foot care", id: "reflexology-neck", name: "Reflexology + neck & shoulders",
+      desc: "Reflexology plus a neck and shoulder massage.",
+      options: [ { minutes: 60, price: 100 } ] },
+    { group: "Foot care", id: "reflexology-back", name: "Reflexology + neck, shoulders & back",
+      desc: "Reflexology plus neck, shoulder and back massage.",
+      options: [ { minutes: 75, price: 125 }, { minutes: 90, price: 150 } ] },
+    { group: "Foot care", id: "aok-detox", name: "AOK ion cleanse detox",
+      desc: "A relaxing ionic foot bath.",
+      options: [ { minutes: 30, price: 40 } ] },
+    { group: "Foot care", id: "aok-reflexology", name: "AOK detox + reflexology",
+      desc: "Ionic foot bath followed by reflexology.",
+      options: [ { minutes: 60, price: 95 } ] },
+
+    { group: "Other treatments", id: "hot-stone", name: "Hot stone massage",
+      desc: "Warm stones and slow strokes to melt deep muscle tension.",
+      options: [ { minutes: 60, price: 115 }, { minutes: 90, price: 165 } ] },
+    { group: "Other treatments", id: "cupping", name: "Cupping massage",
+      desc: "Massage combined with cupping to release tight, knotted muscles.",
+      options: [ { minutes: 60, price: 100 }, { minutes: 90, price: 150 } ] },
+    { group: "Other treatments", id: "ear-candling", name: "Ear candling (with head massage)",
+      desc: "Ear candling finished with a soothing head massage.",
+      options: [ { minutes: 30, price: 60 } ] },
+    { group: "Other treatments", id: "dry-needling", name: "Dry needling massage",
+      desc: "Dry needling combined with massage to release stubborn muscle tension.",
+      options: [ { minutes: 60, price: 130 } ] }
   ],
 
-  policy: "Pay at the shop after your treatment. HICAPS health fund claiming available. Need to change your booking? Call us as early as you can.",
+  policy: "Pay at the shop after your treatment. HICAPS health fund rebates and gift vouchers available. Need to change your booking? Call us as early as you can.",
 
   highlights: [
     { title: "Qualified therapists", text: "Fully qualified, certified therapists with years of hands-on experience." },
     { title: "Spotlessly clean", text: "Beds, towels and tools are fully sanitised after every session." },
-    { title: "Claim on the spot", text: "HICAPS health fund claiming at the counter, so you only pay the gap." }
+    { title: "Claim on the spot", text: "HICAPS health fund rebates on remedial massage, so you only pay the gap." }
   ],
 
   // {phone} is replaced with your phone number.
   faqs: [
-    { q: "Can I claim on my health fund?", a: "Yes. We have HICAPS, so bring your health fund card and claim on the spot. How much you get back depends on your fund and level of cover." },
-    { q: "Where are you?", a: "Shop 097 inside Stockland Rockhampton, next to Bright Eyes, near Woolworths." },
+    { q: "Can I claim on my health fund?", a: "Yes, on remedial massage. We have HICAPS, so bring your health fund card and claim on the spot. How much you get back depends on your fund and level of cover." },
+    { q: "Do you sell gift vouchers?", a: "Yes. Gift vouchers are available at the shop, or call us on {phone}." },
+    { q: "Where are you?", a: "Shop 97 inside Stockland Rockhampton, opposite Woolworths." },
     { q: "What should I wear?", a: "Whatever's comfortable. You undress to your comfort level and stay covered with towels, apart from the area being worked on." },
     { q: "How early should I arrive?", a: "About 5 to 10 minutes early on your first visit so we can go over any injuries or health conditions." },
     { q: "Can I change or cancel?", a: "Yes, just call us on {phone} as early as you can." },
@@ -964,7 +982,7 @@ footer .wrap { display: grid; gap: 6px; }
   renderServices();
   loadBusy(false);   // warm up availability in the background
 
-  // Ad links can open straight on a treatment: ?service=sports or ?service=whole-body-90
+  // Ad links can open straight on a treatment: ?service=remedial-60 or ?service=whole-body-90
   (function deepLink() {
     var want = params.get('service'); if (!want) return;
     for (var i = 0; i < C.services.length; i++) {

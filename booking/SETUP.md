@@ -14,9 +14,8 @@ Until you finish step 2 the site runs in **preview mode**: it works, but booking
 
 ## 1. Check your shop details (5 min)
 
-Your details are already filled in from magicmassageau.com and the Stockland listing: address, phone, opening hours and the full price list. Please check them, especially:
+Your details are already filled in from your price list brochure: address, phone, opening hours and every treatment with its price. Please check:
 
-- **Hot stone massage $175** and **Feet, neck & shoulders $155** are set to **90 minutes**. Your price list picture says "60mins" for both, which looks like a typo. If they really are 60 minutes, change the `90` to `60`.
 - **Closed days**: only Christmas Day is in `closedDates`. Add other days the shop is shut, e.g. `"2027-01-01"`.
 - **Booking rules**: start times every 15 minutes, a 15-minute gap after each treatment, and nobody can book less than 1 hour ahead. Change `slotStep`, `bufferMinutes` and `minNoticeHours` to suit.
 
@@ -96,8 +95,8 @@ An ad can open the site with a massage already picked, so customers go straight 
 
 ```
 https://YOUR-SITE/?service=whole-body-60&utm_source=facebook&utm_campaign=whole-body
-https://YOUR-SITE/?service=sports&utm_source=facebook&utm_campaign=sports
-https://YOUR-SITE/?service=acupuncture-45&utm_source=facebook&utm_campaign=dry-needling
+https://YOUR-SITE/?service=remedial-60&utm_source=facebook&utm_campaign=remedial
+https://YOUR-SITE/?service=hot-stone-60&utm_source=facebook&utm_campaign=hot-stone
 ```
 
 The `service` value is the massage `id` from CONFIG, plus `-minutes` when it comes in more than one length.
