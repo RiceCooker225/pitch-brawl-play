@@ -17,7 +17,7 @@ These ads show up while people scroll their Facebook and Instagram feeds around 
 | `ad-thursday-1080x1350.png` | Feed. The late-night Thursday angle |
 | `ad-square-1080x1080.png` | Feed, if you only want one picture |
 | `ad-story-1080x1920.png` | Stories and Reels (full screen) |
-| `ad-christmas-video-1080x1350.mp4` | **Christmas.** 10-second animated video for the feed, with gold baubles, twinkling stars, "Gift vouchers available" and a music-box *Silent Night* (our own recording of the public-domain tune, so it's safe to use in ads) |
+| `ad-christmas-video-1080x1350.mp4` | **Christmas.** 10-second animated video for the feed: multicolour, with twinkling fairy lights, red, blue and green baubles, "Gift vouchers available" and a music-box *Silent Night* (our own recording of the public-domain tune, so it's safe to use in ads) |
 | `ad-christmas-1080x1350.png` | Christmas, still picture version |
 | `ad-fancy-video-1080x1350.mp4` | Same dark-and-gold look without Christmas, animated (use it after Christmas) |
 | `ad-fancy-1080x1350.png` | Dark-and-gold still picture |
