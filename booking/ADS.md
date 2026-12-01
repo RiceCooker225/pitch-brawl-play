@@ -19,7 +19,8 @@ These ads show up while people scroll their Facebook and Instagram feeds around 
 | `ad-story-1080x1920.png` | Stories and Reels (full screen) |
 | `ad-christmas-video-1080x1350.mp4` | **Christmas.** 10-second animated video for the feed: multicolour, with twinkling fairy lights, red, blue and green baubles, "Gift vouchers available" and a music-box *Silent Night* (our own recording of the public-domain tune, so it's safe to use in ads) |
 | `ad-christmas-1080x1350.png` | Christmas, still picture version |
-| `ad-voucher-video-1080x1350.mp4` | **Gift vouchers (main Christmas ad).** Animated gift voucher with a red ribbon: any amount, valid 3 years, buy in store |
+| `ad-voucher-fast-video-1080x1350.mp4` | **Gift vouchers (main Christmas ad, use this one).** The voucher is on screen within the first second: any amount, valid 3 years, buy in store |
+| `ad-voucher-video-1080x1350.mp4` | Slower version of the same voucher video |
 | `ad-voucher-1080x1350.png` | Gift voucher ad, still picture version |
 | `ad-fancy-video-1080x1350.mp4` | Same dark-and-gold look without Christmas, animated (use it after Christmas) |
 | `ad-fancy-1080x1350.png` | Dark-and-gold still picture |
@@ -55,16 +56,16 @@ Real photos of your treatment room usually beat designed pictures. If you have a
 Meta rejects ads that guess at someone's health ("Do *you* have back pain?"), so the text above doesn't do that. Keep it that way if you change it.
 
 ## Gift voucher ad (the main priority: run now until 24 December)
-- Video: `ad-voucher-video-1080x1350.mp4` (or the `ad-voucher` picture)
+- Video: `ad-voucher-fast-video-1080x1350.mp4` (or the `ad-voucher` picture)
 - Text:
   > 🎁 Looking for a Christmas gift? 🎄
   >
   > Give the gift of relaxation with a Magic Massage gift voucher! 💆‍♀️💆‍♂️
   > Any amount · valid for 3 years · they choose the massage they want.
   >
-  > 📍 Pick one up at Shop 97, Stockland Rockhampton (opposite Woolworths)
+  > 🛍️ Pick one up in store: Shop 97, Stockland Rockhampton (opposite Woolworths)
   > ⏰ Open 7 days · late nights till 9pm Thursdays
-  > 📞 (07) 4921 1516
+  > 📞 To book a massage, call (07) 4921 1516
   >
   > #Rockhampton #ChristmasGift #GiftVoucher #StocklandRockhampton
 - Button: **Get directions** if offered (vouchers are bought in the shop), otherwise **Call now**.
