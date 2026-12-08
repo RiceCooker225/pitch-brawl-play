@@ -4343,14 +4343,15 @@ function PBAI(C){
       // STR_HURRY_T ticks (and me no later), it's played from where I am: straight at it, kicked the way I face it unless
       // that's back toward my own goal)
       let hurry = false, hk = null, hnf = 999;
-      if (along > -rr * 0.35 && p.role !== 'keeper' && STR_HURRY_T > 0){
+      const sweep = pl.br === 'sweep';   // (v30.7: played from where I am, never walked round)
+      if (along > -rr * 0.35 && p.role !== 'keeper' && STR_HURRY_T > 0 && !sweep){
         let fo = null; for (const o of G.players) if (o.team !== team && o.ctrl !== 'gone' && !(pl.kind === 'shot' && o.role === 'keeper')){ const n2 = intercept(t, D[o.di], P, rr, 2); if (n2 < hnf){ hnf = n2; fo = o; } }   // (their keeper coming out at a shot isn't a man about to take it off me)
         if (hnf < STR_HURRY_T && intercept(t, me, P, rr, 2) <= hnf + 2){ hurry = true;
           // the way to play it: away from him, and on toward their goal rather than back toward mine
           const fd = D[fo.di]; let ax = Pn.x - fd.x, ay = Pn.y - fd.y; const al = Math.hypot(ax, ay) || 1; ax = ax / al + dir * 0.7; ay /= al;
           if (ax * dir < -STR_HURRY_BACK * -1) ax = dir * 0.2; const kl = Math.hypot(ax, ay) || 1; hk = [ax / kl, ay / kl]; }
       }
-      if (along > -rr * 0.35 && !hurry){
+      if (along > -rr * 0.35 && !hurry && !sweep){
         mem.circleF = G.frame;
         const side = (rx * -Dy + ry * Dx) >= 0 ? 1 : -1, c = rr + th.clear;
         tx = Pn.x - Dx * c * 0.9 - Dy * side * c; ty = Pn.y - Dy * c * 0.9 + Dx * side * c; through = null;
@@ -4387,6 +4388,10 @@ function PBAI(C){
             }
           }
         }
+      }
+      // (v30.7) a sweep: where it would really go from here (my middle through the ball's), not into my own goal
+      if (wantKick && sweep && dist > 0){
+        if (sweepIn(G, ST, t, ball, [bx / dist, by / dist], goalOf(ST, team))) wantKick = false;
       }
       if (wantKick && KP_RECHECK && p.role === 'keeper' && pl.kind === 'pass' && dist > 0 && !G.players.some(o => o.team !== team && Math.hypot(D[o.di].x - ball.x, D[o.di].y - ball.y) < rr + 26)){
         const to = G.players.find(q => q.id === pl.to), B0 = {x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, t: 0};
@@ -4829,6 +4834,19 @@ function PBAI(C){
     }
     // never dribble or pass back toward my own goal from close range: clear instead
     if (toOwn < th.danger && (best.kind === 'dribble' || best.kind === 'pass') && best.D[0] * dir < -0.25) best = clearKick(G, ST, t, p, B, team, dir);
+    // v30.7: behind it (the way I want it more than ~70 degrees off my line to it) with it going into my goal: swept from
+    // where I am (SWEEP_*, sweepDir), not walked round
+    if (SWEEP && best.kind !== 'shot'){
+      const me = G.discs[p.di], ax = B.x - me.x, ay = B.y - me.y, al = Math.hypot(ax, ay);
+      if (al > 1 && (ax * best.D[0] + ay * best.D[1]) / al < SWEEP_COS){
+        let gT = shotOnGoal(ST, P, goalOf(ST, team));
+        if (gT < 0 && SWEEP_EXT){ const e = P[P.length - 1], b0 = G.discs[0]; if (Math.hypot(e.vx, e.vy) > 0.3){ const g2 = shotOnGoal(ST, C.ballPath(ST, {x: e.x, y: e.y, vx: e.vx, vy: e.vy, gx: 0, gy: 0, radius: b0.radius, bCoef: b0.bCoef, invMass: b0.invMass, damping: b0.damping, cMask: b0.cMask, cGroup: b0.cGroup}, SWEEP_EXT, G.discs), goalOf(ST, team)); if (g2 >= 0) gT = P.length - 1 + g2; } }   // (a slow one: the rest of its way)
+        const kp = mates.find(m => m.role === 'keeper' && m.ctrl !== 'gone');
+        const nKp = kp ? intercept(t, G.discs[kp.di], P, rr, 2) : 999;
+        const going = gT >= 0 && (gT - nMe < SWEEP_T || nFoe - nMe < SWEEP_FOE) && !(nKp <= nMe && nKp < gT);
+        if (going || (SWEEP_DZ && toOwn < (SWEEP_ZONE || th.danger) && nFoe - nMe < SWEEP_FOE)){ const d = sweepDir(G, ST, t, p, B, team, dir); if (d) best = {kind: 'clear', D: d, br: 'sweep'}; }
+      }
+    }
     if (L.err > 0 && best.kind !== 'dribble') best.D = wobble(G, mem, L, best.D, best.kind === 'pass' ? 0.5 : 1);
     return {mode:'ball', n, D: best.D, kind: best.kind, press: !!best.press, to: best.to, limit: best.limit, wall: !!best.wall, barge: 0, call: !!best.call, br: best.br || '', slack: best.slack};
   }
@@ -4919,6 +4937,22 @@ function PBAI(C){
   // v27.8: a way he'd have to go round the ball for (more than CLEAR_TURN_FREE rad off his line to it, he within
   // CLEAR_TURN_R px of it) costs CLEAR_TURN a rad: going round a ball rolling away took him past his zone, and back
   let CLEAR_TURN = 0, CLEAR_TURN_FREE = 0.35, CLEAR_TURN_R = 120;
+  // v30.7 ("when both players are chasing the ball, the ball going into the ai's net, the ai tries to go around the ball
+  // instead of clearing it"; "doesn't read balls hitting the walls as well"): a field player behind a ball, wanting it
+  // played up the pitch, always walked round it first. With the ball rolling at his own goal he got there first and
+  // still let it in, nudging it on as he went round (gs/owngoal.js, 1v1 Insane, he first to it: 191 of 300 in); off a
+  // wall, going round cost him half a second (gs/wallread.js: 31 ticks late, 4 when he went straight at it; a computer
+  // keeper reads bank shots fine, gs/kwall.js: 93% saved vs 95% straight). Now, with the ball going into my goal (its
+  // path looked at SWEEP_EXT ticks further on if it's slow) and SWEEP_T ticks or less to spare, or one of theirs within
+  // SWEEP_FOE ticks of me: swept away from where I am, the best way within SWEEP_FAN rad of my run at it that doesn't go
+  // in, nor a few degrees either side (SWEEP_SAFE; played out on the real pitch, scored as clearDir); a way further off
+  // my line costs SWEEP_TURN a rad; struck only if from where I really am it won't go in. Not while a keeper of mine gets
+  // there first. owngoal.js: 191 -> 83 of 300 in; both there at once 271 -> 191. Whole matches against v30.6 (gs/h2h.js,
+  // 1v1 Insane, 30 min, sides swapped, each kick-off jiggled: Insane has no randomness): 40-32, 40-37, 42-39; own goals
+  // 1 against 7-9. Tried and dropped: sweeping also near my goal with one of theirs close (SWEEP_DZ, SWEEP_ZONE: it
+  // handed them the ball, 36-51, 22 of their goals within 4 s of a sweep); a wider fan (SWEEP_COS 0.6: 49-48)
+  const SWEEP_FAN = [-1.25, -1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1, 1.25];
+  let SWEEP_DZ = 0, SWEEP_ZONE = 0, SWEEP_SAFE = 0.07, SWEEP_EXT = 150, SWEEP = 1, SWEEP_T = 60, SWEEP_FOE = 30, SWEEP_TURN = 40, SWEEP_COS = 0.35;
   // v26.9: a keeper's knock (rushing a man on the ball, or a ball coming within reach) that would go straight into an
   // opponent close by (KP_FOE_R px of the ball, within KP_FOE_COS of the kick's line) isn't made: he stays in its way
   // instead (unless the ball is going in)
@@ -4975,6 +5009,43 @@ function PBAI(C){
       const k = Math.min(mate, foe, S.length - 1), fwd = (S[k].x - B.x) * dir, q = S[Math.min(foe, S.length - 1)], far = Math.hypot(q.x - om.x, q.y - om.y);
       let sc = (mate < foe ? 1000 + Math.min(foe - mate, 90) : Math.min(foe, 200)) + CLEAR_FWD * fwd + CLEAR_FAR * far;   // (if they get it: as far from my goal as can be)
       if (CLEAR_TURN && al > 1 && al < CLEAR_TURN_R) sc -= CLEAR_TURN * Math.max(0, Math.acos(cl((D[0] * ax + D[1] * ay) / al, -1, 1)) - CLEAR_TURN_FREE);
+      if (!best || sc > best.sc) best = {D, sc};
+    }
+    return best ? best.D : null;
+  }
+  // v30.7: a sweep, played from where I am: the ways within SWEEP_FAN of my line to the ball (B, where I'll meet it),
+  // each played out as clearDir does; the best by who gets it first, how far up and how far from my goal, less SWEEP_TURN
+  // a rad off my line. null: nothing that doesn't go in
+  // (v30.7) would a kick along u from ball state b go into goal g, or a few degrees either side of it (SWEEP_SAFE rad:
+  // one just inside the post off the line it was judged on went in)
+  function sweepIn(G, ST, t, b, u, g){
+    const b0 = G.discs[0];
+    for (const e of [0, SWEEP_SAFE, -SWEEP_SAFE]){
+      if (e && !SWEEP_SAFE) continue;
+      const c = Math.cos(e), s = Math.sin(e), ux = u[0] * c - u[1] * s, uy = u[0] * s + u[1] * c;
+      const S = C.ballPath(ST, {x: b.x, y: b.y, vx: b.vx + ux * t.kickV, vy: b.vy + uy * t.kickV, gx: 0, gy: 0, radius: b0.radius, bCoef: b0.bCoef, invMass: b0.invMass, damping: b0.damping, cMask: b0.cMask, cGroup: b0.cGroup}, 150, G.discs);
+      if (shotOnGoal(ST, S, g) >= 0) return true;
+    }
+    return false;
+  }
+  function sweepDir(G, ST, t, p, B, team, dir){
+    const b0 = G.discs[0], rr = b0.radius + ST.pp.radius, ownG = goalOf(ST, team), om = mid(ownG), bt = B.t || 0, me = G.discs[p.di];
+    let ax = B.x - me.x, ay = B.y - me.y; const al = Math.hypot(ax, ay); if (al < 1) return null; ax /= al; ay /= al;
+    let best = null;
+    for (const a of SWEEP_FAN){
+      const c = Math.cos(a), s = Math.sin(a), D = [ax * c - ay * s, ax * s + ay * c];
+      const S = C.ballPath(ST, {x: B.x, y: B.y, vx: B.vx + D[0] * t.kickV, vy: B.vy + D[1] * t.kickV, gx: 0, gy: 0, radius: b0.radius, bCoef: b0.bCoef, invMass: b0.invMass, damping: b0.damping, cMask: b0.cMask, cGroup: b0.cGroup}, 150, G.discs);
+      if (shotOnGoal(ST, S, ownG) >= 0 || (SWEEP_SAFE && sweepIn(G, ST, t, B, D, ownG))) continue;
+      let mate = 999, foe = 999;
+      for (const o of G.players){
+        if (o === p || o.ctrl === 'gone' || o.ctrl === 'hold') continue;
+        const d = G.discs[o.di]; let i = 1;
+        for (; i < S.length; i++) if (slack(t, d, S[i], i + bt, rr) >= 0) break;
+        if (i >= S.length) i = 999;
+        if (o.team === team){ if (i < mate) mate = i; } else if (i < foe) foe = i;
+      }
+      const k = Math.min(mate, foe, S.length - 1), fwd = (S[k].x - B.x) * dir, q = S[Math.min(foe, S.length - 1)], far = Math.hypot(q.x - om.x, q.y - om.y);
+      const sc = (mate < foe ? 1000 + Math.min(foe - mate, 90) : Math.min(foe, 200)) + CLEAR_FWD * fwd + CLEAR_FAR * far - SWEEP_TURN * Math.abs(a);
       if (!best || sc > best.sc) best = {D, sc};
     }
     return best ? best.D : null;
@@ -5724,7 +5795,7 @@ function PBAI(C){
     if ('thru' in o) THRU_PASS = o.thru; if ('thruAhead' in o) THRU_AHEAD = o.thruAhead; if ('recvReact' in o) RECV_REACT = o.recvReact; if ('passAdv' in o) PASS_ADV = o.passAdv;
     if ('passSafe' in o) PASS_SAFE = o.passSafe; if ('keepLineup' in o) KEEP_LINEUP = o.keepLineup; if ('careful' in o) KEEP_CAREFUL = o.careful; if ('ptol' in o) KEEP_PTOL = o.ptol; if ('kzone' in o) THRU_KZONE = o.kzone; if ('thruMargin' in o) THRU_MARGIN = o.thruMargin;
     if ('shotHr' in o) SHOT_HR = o.shotHr; if ('endGuard' in o) END_GUARD = o.endGuard; if ('cutback' in o) CUTBACK = o.cutback; if ('backpass' in o) BACKPASS = o.backpass; if ('leadRun' in o) LEAD_RUN = o.leadRun; if ('barge' in o) BARGE_R = o.barge; if ('slideAi' in o) SLIDE_AI = o.slideAi; if ('control' in o) KEEP_CONTROL = o.control; if ('slideGap' in o) SLIDE_GAP = o.slideGap; if ('postAim' in o) POST_AIM = o.postAim; if ('bargeGs' in o) BARGE_GS = o.bargeGs; if ('bargeSolo' in o) BARGE_SOLO = o.bargeSolo; if ('slideSolo' in o) SLIDE_SOLO = o.slideSolo;
-    if ('pressFollow' in o) PRESS_FOLLOW = o.pressFollow; if ('pressSide' in o) PRESS_SIDE = o.pressSide; if ('rushWide' in o) RUSH_WIDE = o.rushWide; if ('backR' in o) KEEP_BACK_R = o.backR; if ('closeMinS' in o) CLOSE_MIN_S = o.closeMinS; if ('closeR' in o) CLOSE_R = o.closeR; if ('finR' in o) FIN_R = o.finR; if ('finFoe' in o) FIN_FOE = o.finFoe; if ('finT' in o) FIN_T = o.finT; if ('finSlack' in o) FIN_SLACK = o.finSlack; if ('finStraight' in o) FIN_STRAIGHT = o.finStraight; if ('finSee' in o) FIN_SEE = o.finSee; if ('finDefHr' in o) FIN_DEF_HR = o.finDefHr; if ('finHold' in o) FIN_HOLD = o.finHold; if ('finHyst' in o) FIN_HYST = o.finHyst; if ('closeSlack' in o) CLOSE_SLACK = o.closeSlack; if ('rushR' in o) RUSH_R = o.rushR; if ('rushGap' in o) RUSH_GAP = o.rushGap; if ('rushMax' in o) RUSH_MAX = o.rushMax;
+    if ('pressFollow' in o) PRESS_FOLLOW = o.pressFollow; if ('pressSide' in o) PRESS_SIDE = o.pressSide; if ('rushWide' in o) RUSH_WIDE = o.rushWide; if ('backR' in o) KEEP_BACK_R = o.backR; if ('closeMinS' in o) CLOSE_MIN_S = o.closeMinS; if ('closeR' in o) CLOSE_R = o.closeR; if ('finR' in o) FIN_R = o.finR; if ('sweep' in o) SWEEP = o.sweep; if ('sweepExt' in o) SWEEP_EXT = o.sweepExt; if ('sweepSafe' in o) SWEEP_SAFE = o.sweepSafe; if ('sweepZone' in o) SWEEP_ZONE = o.sweepZone; if ('sweepDz' in o) SWEEP_DZ = o.sweepDz; if ('sweepT' in o) SWEEP_T = o.sweepT; if ('sweepFoe' in o) SWEEP_FOE = o.sweepFoe; if ('sweepTurn' in o) SWEEP_TURN = o.sweepTurn; if ('sweepCos' in o) SWEEP_COS = o.sweepCos; if ('finFoe' in o) FIN_FOE = o.finFoe; if ('finT' in o) FIN_T = o.finT; if ('finSlack' in o) FIN_SLACK = o.finSlack; if ('finStraight' in o) FIN_STRAIGHT = o.finStraight; if ('finSee' in o) FIN_SEE = o.finSee; if ('finDefHr' in o) FIN_DEF_HR = o.finDefHr; if ('finHold' in o) FIN_HOLD = o.finHold; if ('finHyst' in o) FIN_HYST = o.finHyst; if ('closeSlack' in o) CLOSE_SLACK = o.closeSlack; if ('rushR' in o) RUSH_R = o.rushR; if ('rushGap' in o) RUSH_GAP = o.rushGap; if ('rushMax' in o) RUSH_MAX = o.rushMax;
     if ('kpress' in o) KEEP_PRESS = o.kpress; if ('kpressLate' in o) KEEP_PRESS_LATE = o.kpressLate; if ('kpMargin' in o) KP_MARGIN = o.kpMargin; if ('kpRcap' in o) KP_RCAP = o.kpRcap; if ('kpRecheck' in o) KP_RECHECK = o.kpRecheck;
     if ('clearSmart' in o) CLEAR_SMART = o.clearSmart; if ('clearFwd' in o) CLEAR_FWD = o.clearFwd; if ('clearFar' in o) CLEAR_FAR = o.clearFar; if ('clearTurn' in o) CLEAR_TURN = o.clearTurn; if ('clearTurnFree' in o) CLEAR_TURN_FREE = o.clearTurnFree; if ('kpIntoFoe' in o) KP_INTOFOE = o.kpIntoFoe; if ('kpFoeR' in o) KP_FOE_R = o.kpFoeR; if ('kpFoeCos' in o) KP_FOE_COS = o.kpFoeCos; if ('kpCommit' in o) KP_COMMIT = o.kpCommit; if ('kpCommitZone' in o) KP_COMMIT_ZONE = o.kpCommitZone; if ('kpCommitLate' in o) KP_COMMIT_LATE = o.kpCommitLate; if ('kpFront' in o) KP_FRONT = o.kpFront; if ('kpDeflect' in o) KP_DEFLECT = o.kpDeflect; if ('kpAvoid' in o) KP_AVOID = o.kpAvoid; if ('kpSafeKick' in o) KP_SAFEKICK = o.kpSafeKick; if ('kpGside' in o) KP_GSIDE = o.kpGside; if ('kpDive' in o) KP_DIVE = o.kpDive; if ('kpDiveLine' in o) KP_DIVE_LINE = o.kpDiveLine; if ('kpDiveAi' in o) KP_DIVE_AI = o.kpDiveAi; if ('kpDiveP' in o) KP_DIVE_P = o.kpDiveP; if ('kpDiveTight' in o) KP_DIVE_TIGHT = o.kpDiveTight; if ('shotBlock' in o) SHOT_BLOCK = o.shotBlock; if ('sbP' in o) SB_P = o.sbP;
     if ('show' in o) SHOW = o.show; if ('showD' in o) SHOW_D = o.showD;
@@ -10315,6 +10386,9 @@ const TOOLP = ['teamPanel', 'puPanel', 'keysPanel'];   // the set-up panels: one
 // understand"): each update a short headline, each change one short line: [kind, where, what]. Kinds: new, fix, better,
 // change. Every release adds its entry here (notes.md, release routine)
 const PATCH = [
+  {v: '30.7', d: '8 Dec 2026', title: 'Smarter computer defenders', items: [
+    ['fix', 'Football', 'A ball rolling into its own goal: the computer knocks it wide instead of walking round it.'],
+    ['fix', 'Football', 'Far fewer own goals by the computer.']]},
   {v: '30.6', d: '29 Nov 2026', title: 'A sharper computer striker', items: [
     ['better', 'Football 2v2', 'Hard and Insane strikers shoot sooner instead of dribbling into you.']]},
   {v: '30.5', d: '29 Nov 2026', title: 'Fixes: win chances and possession', items: [
@@ -12359,7 +12433,7 @@ function notePing(id, seq){
 // v27.9 ("my screen is just in game while my friend started the game"): a guest on another version of the game than
 // the host's threw every snapshot away (they didn't fit: guestApply) and sat on the first picture. Each says its
 // version now; not the same, both are told to refresh
-const NET_VER = '30.6';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
+const NET_VER = '30.7';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
 const pingOf = id => { const v = NET.host ? NET.pingMs.get(id) : NET.pn.get(id); return typeof v === 'number' && isFinite(v) ? v : null; };
 function pingLine(){   // for the box on the pitch: "Ping · you 84 ms · Sam 120 ms"
   const L = NET.lobby; if (!L || !Array.isArray(L.pl) || !L.pl.length) return '';
