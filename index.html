@@ -1654,7 +1654,6 @@
         <li><b>Slide</b> win the ball · in goal: dive</li>
         <li><b>Free kick</b> ↑↓ aim · ←→ curl · hold kick</li>
         <li><b>Power shot</b> stay on the ball till it glows</li>
-        <li><b>After a goal</b> press your keys again</li>
       </ul></section>
       <section class="hsec"><h3>Volleyball · badminton</h3><ul class="hk">
         <li><b>Run</b> ← → · <b>Jump</b> ↑</li>
@@ -3307,7 +3306,10 @@ function PBCORE(){
     return {x:0, y:0, vx:0, vy:0, gx: pp.gx, gy: pp.gy, radius: pp.radius * (m.radius || 1), bCoef: pp.bCoef, invMass: pp.invMass * (m.mass || 1),
             damping: pp.damping, color: null, cMask: ST.pmask || 39, cGroup: TEAMS[p.team].group | pp.cGroup};
   }
-  function resetPositions(G, ST){   // Haxball's kick-off reset
+  // (v31.2, the user picked it: "Keys stay held after a goal": Haxball lets go of everyone's keys at a kick-off, you press
+  // them again; now a person's stay as they are (keep, after a goal). In the games with a serve a kick still held doesn't
+  // serve: that one is pressed again)
+  function resetPositions(G, ST, keep){   // Haxball's kick-off reset
     G.state = 0;
     const n = ST.kickOffFull ? ST.discs.length : 1;
     for (let i = 0; i < n; i++) Object.assign(G.discs[i], ST.discs[i]);
@@ -3316,7 +3318,7 @@ function PBCORE(){
     for (const p of G.players){
       const d = G.discs[p.di], fresh = playerDisc(ST, p);
       if (p.ctrl === 'gone'){ d.cMask = 0; d.cGroup = 0; d.vx = d.vy = 0; d.x = 0; d.y = -9999; p.input = 0; continue; }   // (an empty place: off the pitch)
-      Object.assign(d, fresh); p.input = 0; p.slide = 0; p.slideCd = 0; p.down = 0; p.slideReq = false; p.diving = false;
+      Object.assign(d, fresh); if (!(keep && (p.ctrl === 'human' || p.ctrl === 'remote'))) p.input = 0; else if (netG(G)) p.kicking = false; p.slide = 0; p.slideCd = 0; p.down = 0; p.slideReq = false; p.diving = false;
       const q = count[p.team], sp = ST.spawns[p.team] || [];
       if (!sp.length){ let h = (q + 1) >> 1; if (!(q & 1)) h = -h; d.x = ST.spawnDistance * TEAMS[p.team].dir; d.y = 55 * h; }
       else { const s = sp[Math.min(q, sp.length - 1)]; d.x = s.x; d.y = s.y; }
@@ -3507,7 +3509,7 @@ function PBCORE(){
         if (G.timer <= 0){
           const sl = G.cfg.scoreLimit, tl = G.cfg.timeLimit;
           if (limitHit(G) || (tl > 0 && timeUp(G))) endGame(G);
-          else { resetPositions(G, ST); if (ev) ev.push({type:'reset', id: ++G.eventId, frame: G.frame}); }
+          else { resetPositions(G, ST, true); if (ev) ev.push({type:'reset', id: ++G.eventId, frame: G.frame}); }
         }
         break;
       }
@@ -5924,6 +5926,7 @@ function PBAI(C){
   }
   // dodgeball
   const DB_DODGE = [0.4, 0.62, 0.8, 0.92], DB_AIM_ERR = [0.8, 0.5, 0.35, 0.3], DB_TOL = [1.9, 0.95, 0.7, 0.55];   // (v29.1: by level, how often it gets out of a throw's way; how far off its aim is, of L.err)
+  const DB_STILL = 90;
   function dodgeThink(G, ST, p, L, mem){
     const D = G.discs, me = D[p.di], c = C.courtOf(ST), sx = p.team === 0 ? -1 : 1, balls = C.ballIdx(G);
     const foes = G.players.filter(q => q.team !== p.team && !q.out && q.ctrl !== 'gone'), mates = G.players.filter(q => q.team === p.team && !q.out && q.ctrl !== 'gone');
@@ -5947,11 +5950,14 @@ function PBAI(C){
         return keysTo(me, Math.max(-c.W + 20, Math.min(c.W - 20, tx)) * (tx * sx > 0 ? 1 : 0) + (tx * sx > 0 ? 0 : sx * 24), Math.max(-c.H + 18, Math.min(c.H - 18, ty)), 0.5);
       }
     }
-    // 2. a ball on our side (or on the line) nobody of ours is nearer to: go and throw it
-    let pickI = -1, pd = 1e9;
+    // 2. a ball on our side (or on the line) nobody of ours is nearer to: go and throw it (v31.2: a person who has stood
+    // still for a second and a half isn't going for it: the computer left every ball to someone who was away, for ever)
+    let pickI = -1, pd = 1e9; const sm = mem.stM || (mem.stM = {});
+    for (const q of mates) if (q !== p && (q.ctrl === 'human' || q.ctrl === 'remote') && (!(sm[q.id] <= G.frame) || Math.hypot(D[q.di].vx, D[q.di].vy) > 0.3)) sm[q.id] = G.frame;
+    const going = q => q !== p && !(G.frame - sm[q.id] > DB_STILL);
     for (const i of balls){
       const d = D[i]; if (d.lt >= 0 && d.lt !== p.team) continue; if (d.x * sx < -6) continue;
-      const myD = Math.hypot(d.x - me.x, d.y - me.y); if (mates.some(q => q !== p && Math.hypot(d.x - D[q.di].x, d.y - D[q.di].y) < myD - 8)) continue;
+      const myD = Math.hypot(d.x - me.x, d.y - me.y); if (mates.some(q => going(q) && Math.hypot(d.x - D[q.di].x, d.y - D[q.di].y) < myD - 8)) continue;
       if (myD < pd){ pd = myD; pickI = i; }
     }
     if (pickI >= 0 && foes.length){
@@ -6419,7 +6425,7 @@ function slotBits(slot){
   return b;
 }
 // v25.7 auto curl: each player's own (P1, P2, P3; online P1 is you), remembered; switched in ⌨ Controls (renderKeys)
-// Haxball sends your keys only when they change; after a goal everyone's keys are cleared until pressed again
+// Haxball sends your keys only when they change (and lets go of everyone's after a goal: not here since v31.2)
 // on the right side the picture is mirrored, so left and right swap
 // v28.6 ("is there an opiton to always show like one side when u r going the other side ... like fifa"): Your side
 // Auto (2, the default): mirrored whenever everyone playing on this screen is on the side that attacks to the left
@@ -8503,7 +8509,7 @@ function tutorialMode(lesson){
       if (e.type === 'emote' && e.pid === P.id && st === 'emote') pass(s, 'Everyone online sees it.');
       if (e.type === 'goal'){
         if (st === 'dive'){ tu.tries++; M.setup(s); tu.note = tu.tries >= 3 ? '' : `In. Again: ${tutKeys().slide} as it comes.`; if (tu.tries >= 3) pass(s, 'Have it as done: you can go on.'); else tutPanel(s); }
-        else if (st === 'score' && e.team === P.team) pass(s, 'Goal! After a goal, press your keys again to move.');
+        else if (st === 'score' && e.team === P.team) pass(s, 'Goal!');
         else if (st === 'curl' && e.team === P.team){ tu.tries++; if (tu.curled) pass(s, 'Curled it in!'); else { tu.note = tu.tries >= 2 ? 'Scored, straight. Fine: go on.' : 'Scored, but straight. Hold up or down as you kick.'; if (tu.tries >= 2) pass(s, tu.note); else tutPanel(s); } }
         else if (st === 'fk' && e.team === P.team) pass(s, 'Free kick goal!');
         else if ((st === 'pshot' || st === 'pkeeper') && e.team === P.team){   // (the power shot lesson: in, and a power shot)
@@ -8748,7 +8754,6 @@ function coachTip(s){
   const near = (q, r) => q && Math.hypot(D[q.di].x - b.x, D[q.di].y - b.y) - D[q.di].radius - b.radius < r;
   if (G.sp && G.sp.kind === 'fk' && G.sp.team === P.team && G.sp.tk === P.id && coachLeft('fk')) return `Your free kick: ${kb(K.up)} ${kb(K.down)} aim · ${kb(K.left)} ${kb(K.right)} curl (the dots show it) · hold ${kb(K.kick)} for power, let go to shoot`;
   if (G.sp) return '';
-  if (G.state === 0 && !(P.input & 15) && G.pause === 0 && G.koTeam != null && s.ticks > 60) return `Kick-off: press your keys again to move (they're let go after each goal)`;
   if (P.role === 'keeper' && G.cfg.slide !== false && coachLeft('dive') && ownd < 330 && Math.hypot(b.vx, b.vy) > 2) return `You're in goal: ${kb(K.slide)} dives at the ball (it reaches further than you can run)`;
   if (P.pw > 0 && P.pw < C.POWER_T && coachLeft('power')) return `Power shot charging: stay right on the ball until it glows, then ${kb(K.kick)}`;
   if (gap < 26 && tgd < 330 && coachLeft('curl') && G.cfg.curve) return `Shoot! Hold ${kb(K.up)} or ${kb(K.down)} as you press ${kb(K.kick)} and it bends round the keeper (it still goes where you aim)`;
@@ -8975,7 +8980,8 @@ function pensMode(two, online){   // two: P1 against P2 on one keyboard (no comp
   const spots = new Map();
   const pinIdle = s => { const G = s.G; for (const p of G.players){ const q = spots.get(p.id); if (!q) continue; const d = G.discs[p.di]; d.x = q.x; d.y = q.y; d.vx = d.vy = 0; } };
   M.setup = s => {
-    const G = s.G, t = pe.turn, k = pe.res[t].length, mine = G.players.filter(p => p.team === t), theirs = G.players.filter(p => p.team === 1 - t);
+    const on = t2 => { const all = s.G.players.filter(p => p.team === t2), in2 = all.filter(p => p.ctrl !== 'gone'); return in2.length ? in2 : all; };   // (v31.2: an empty place takes no kicks: with nobody filling in, the shootout waited for him for ever)
+    const G = s.G, t = pe.turn, k = pe.res[t].length, mine = on(t), theirs = on(1 - t);
     const sh = mine[k % mine.length], kp = theirs[k % theirs.length];
     pe.shId = sh.id; pe.kpId = kp.id;
     const gm = goalMid(1 - t), inward = Math.sign(-gm.x) || 1;
@@ -9010,6 +9016,7 @@ function pensMode(two, online){   // two: P1 against P2 on one keyboard (no comp
     if (pe.over) return;
     if (G.state === 2 && G.timer <= 1){ pe.turn = pe.res[0].length > pe.res[1].length ? 1 : 0; M.setup(s); return; }
     const {sh, kp} = takers(s); if (!sh || !kp) return;
+    if (pe.state === 'ready' && G.state === 1 && (sh.ctrl === 'gone' || kp.ctrl === 'gone') && G.players.some(p => p.team === sh.team && p.ctrl !== 'gone') && G.players.some(p => p.team === kp.team && p.ctrl !== 'gone')){ M.setup(s); return; }   // (he left: the next one)
     // the computer's taker waits a moment at the end of his run-up, then goes
     if (pe.wait > 0 && G.state === 1 && G.pause === 0 && --pe.wait === 0){ if (cpu(sh)) sh.ctrl = 'ai'; sfx.whistle(0.2); }
     if (G.state === 1) pinIdle(s);
@@ -9225,12 +9232,13 @@ function duelMode(two, online){
   // online: as a shootout's (pensMode.wire), with this shot's number, each side's shots before sudden death, and the
   // ticks left to shoot
   M.wire = s => [pe.res[0].map(x => x ? 1 : 0).join(''), pe.res[1].map(x => x ? 1 : 0).join(''), pe.turn, pe.posts[0], pe.posts[1], pe.shId, pe.kpId, pe.over ? 1 : 0, pe.winner, pe.mid,
-                 s.msg && s.ticks < s.msg.until ? [s.msg.text, s.msg.sub || '', s.msg.until - s.ticks] : 0, pe.i, pe.n, pe.state === 'ready' ? DUEL_CLOCK - pe.t : -1, pe.per];
+                 s.msg && s.ticks < s.msg.until ? [s.msg.text, s.msg.sub || '', s.msg.until - s.ticks] : 0, pe.i, pe.n, pe.state === 'ready' ? DUEL_CLOCK - pe.t : -1, pe.per, ...(sp => sp ? [Math.round(sp.f * 1000), Math.round(sp.y)] : [])(pe.spots[(pe.res[0].length + pe.res[1].length - (pe.state === 'done' ? 1 : 0)) >> 1])];   // (v31.2: + this round's spot, for the next host: both sides shoot from it)
   M.unwire = (s, w) => {
     if (!Array.isArray(w) || w.length < 14) return;
     const res = v => String(v == null ? '' : v).slice(0, 200).split('').map(c => c === '1');
     pe.res = [res(w[0]), res(w[1])]; pe.turn = w[2] ? 1 : 0; pe.posts = [Math.max(0, w[3] | 0), Math.max(0, w[4] | 0)]; pe.shId = w[5] | 0; pe.kpId = w[6] | 0;
     pe.n = Math.max(1, Math.min(60, w[12] | 0)); pe.i = Math.max(-1, Math.min(pe.n - 1, w[11] | 0)); pe.left = w[13] | 0; pe.per = Math.max(1, Math.min(60, w[14] | 0 || DUEL_N));
+    if (isFinite(w[15]) && isFinite(w[16])){ const r = Math.max(0, (pe.res[0].length + pe.res[1].length - 1) >> 1), r1 = (pe.res[0].length + pe.res[1].length) >> 1, sp = {f: Math.max(0.1, Math.min(0.9, w[15] / 1000)), y: Math.max(-ST.height, Math.min(ST.height, +w[16]))}; while (pe.spots.length <= r1) pe.spots.push(newSpot()); pe.spots[w[13] >= 0 ? r1 : r] = sp; }
     if (w[7] && !pe.over){ pe.over = true; pe.winner = w[8] | 0; if (pe.winner === 0 || pe.winner === 1){ fireworks(pe.winner, 7); sfx.whistle(1.2); } }
     if ((w[9] | 0) !== pe.mid){
       pe.mid = w[9] | 0; const m = w[10];
@@ -10634,6 +10642,13 @@ const TOOLP = ['teamPanel', 'puPanel', 'keysPanel'];   // the set-up panels: one
 // understand"): each update a short headline, each change one short line: [kind, where, what]. Kinds: new, fix, better,
 // change. Every release adds its entry here (notes.md, release routine)
 const PATCH = [
+  {v: '31.2', d: '1 Jan 2027', title: 'Join mid-match, and keep holding your keys', items: [
+    ['new', 'Online', 'Join during a match and you play right away: you take over a computer player.'],
+    ['new', 'Online', 'No free place? You watch, and get the first one that opens up.'],
+    ['new', 'Online', 'If the host leaves, every game goes on now, not just football.'],
+    ['better', 'After a goal', 'Keep holding your keys: you move at the kick-off, no need to press again.'],
+    ['better', 'Friends', 'Join a friend who is already playing, from your Friends list.'],
+    ['fix', 'Dodgeball', 'If you stand still, your computer teammate picks up the ball.']]},
   {v: '31.1', d: '1 Jan 2027', title: 'Bug fixes: stuck balls and online', items: [
     ['fix', 'Football', 'The ball no longer gets stuck between two players at the wall.'],
     ['fix', 'Kick-off', 'Hold a key during the walk-out and your player moves as soon as the match starts.'],
@@ -12701,7 +12716,7 @@ function notePing(id, seq){
 // v27.9 ("my screen is just in game while my friend started the game"): a guest on another version of the game than
 // the host's threw every snapshot away (they didn't fit: guestApply) and sat on the first picture. Each says its
 // version now; not the same, both are told to refresh
-const NET_VER = '31.1';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
+const NET_VER = '31.2';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
 const pingOf = id => { const v = NET.host ? NET.pingMs.get(id) : NET.pn.get(id); return typeof v === 'number' && isFinite(v) ? v : null; };
 function pingLine(){   // for the box on the pitch: "Ping · you 84 ms · Sam 120 ms"
   const L = NET.lobby; if (!L || !Array.isArray(L.pl) || !L.pl.length) return '';
@@ -13351,7 +13366,7 @@ function advertise(){
   if (NET.T.shared) NET.T.set({open}); else NET.T.lobby.presence({open}).catch(() => {});
 }
 function publishLobby(){
-  const L = NET.lobby; L.ver = ++NET.ver;
+  const L = NET.lobby; L.ver = ++NET.ver; L.wt = NET.late ? L.pl.filter(e => e[3] === -1 && NET.late.has(e[0])).map(e => e[0]) : [];   // (wt, v31.2: who is waiting for a place, for the next host)
   const me = NET.T.peers.find(p => p.me); if (me) NET.me = me.id;
   if (NET.me && !L.pl.some(e => e[0] === NET.me)) L.pl.unshift([NET.me, myNick(), myAvatar(), 0]);
   NET.T.set({pb: 2, r: 'h', v: NET_VER, n: myNick(), a: myAvatar(), L, c: NET.chat.slice(-6)});
@@ -13370,8 +13385,8 @@ function onPeersHost(peers){
     if (NET.rejoin) NET.rejoin.delete(p.id);
     notePing(p.id, p.st.pa);
     if (!NET.guests.has(p.id)){
-      // v25.9: a password, removed from the room, full: refused (they read why in the lobby, L.deny); mid-match they
-      // watch (Spectators) until the host or a manager puts them in a team
+      // v25.9: a password, removed from the room, full: refused (they read why in the lobby, L.deny). Mid-match they take a
+      // computer's place at once (v31.2, seatWaiting), or watch until there is one
       const why = NET.kicked && NET.kicked.has(p.id) ? 'kick' : NET.pass && clean(p.st.pw, 12) !== NET.pass ? 'pw' : L.pl.length >= 12 ? 'full' : '';
       if (why){ if (!(L.deny || []).some(x => x[0] === p.id && x[1] === why)){ L.deny = (L.deny || []).filter(x => x[0] !== p.id).concat([[p.id, why]]).slice(-8); publishLobby(); } continue; }
       const nm = clean(p.st.n, 16) || 'Player', bk = backOf(p.st, nm);
@@ -13380,11 +13395,12 @@ function onPeersHost(peers){
       const team = watch || L.on === 1 ? -1 : teamCount(L, want) < L.sz ? want : teamCount(L, 1 - want) < L.sz ? 1 - want : -1;
       const row = [p.id, nm, clean(p.st.a, 2), team, watch ? 2 : undefined, p.rl ? 'r' : 'p']; L.pl.push(row);   // (5: how they're connected, for the hand-off)
       if (L.deny) L.deny = L.deny.filter(x => x[0] !== p.id);
-      if (L.on === 1 && !watch && !bk) (NET.late || (NET.late = new Set())).add(p.id);
       NET.guests.set(p.id, p.st);
       const back = bk && L.on === 1 && bk.gid === L.gid && sess && sess.kind === 'host' && reseat(sess, row, bk);
       if (bk && bk.mgr && !(L.adm || []).includes(p.id)) L.adm = (L.adm || []).concat([p.id]);
-      sysChat(back ? `${nm} is back` : `${nm} joined${L.on === 1 || watch ? ' (watching)' : ''}`);
+      if (L.on === 1 && !watch && !back) (NET.late || (NET.late = new Set())).add(p.id);
+      const sat = L.on === 1 && !watch && !back && seatWaiting(row);
+      sysChat(back ? `${nm} is back` : sat ? `${nm} joined and plays for ${KIT[row[3]].name}` : `${nm} joined${watch ? ' (watching)' : L.on === 1 ? ' (watching: no free place yet)' : ''}`);
       publishLobby();
     } else {
       const e = L.pl.find(x => x[0] === p.id), n = clean(p.st.n, 16) || 'Player', a = clean(p.st.a, 2);
@@ -13447,6 +13463,31 @@ function seatMove(s, id, team){
   if (to) takeSeat(s, to, id);
   return true;
 }
+// v31.2 (the user picked it: "a friend takes over a computer player right away instead of waiting for the next match"): who
+// comes in during a match takes a computer's place (or an empty one) at once: in the team they asked for, else the one with
+// fewer people; an outfield place before the goal. None free: they wait (NET.late), and get the first one that comes free.
+// The place of someone who has just dropped out is kept for them for HOLD_MS. Not in a shootout or a duel, where turns are
+// being taken. Without a row: anyone waiting (the host looks every second)
+const HOLD_MS = 30000;
+function freePlace(s, want){
+  const now = performance.now(), L = NET.lobby, held = new Set(); if (NET.back) for (const bk of NET.back.values()) if (bk.gid === L.gid && bk.until - BACK_MS + HOLD_MS > now) held.add(bk.pid);
+  const ppl = t => s.G.players.filter(q => q.team === t && (q.ctrl === 'human' || q.ctrl === 'remote')).length, first = want === 0 || want === 1 ? want : ppl(0) <= ppl(1) ? 0 : 1;
+  for (const t of [first, 1 - first]){ if (teamCount(L, t) >= L.sz) continue;
+    const c = s.G.players.filter(q => q.team === t && (q.ctrl === 'ai' || q.ctrl === 'gone') && !held.has(q.id)); if (c.length) return c.find(q => q.role !== 'keeper' && !q.out) || c.find(q => !q.out) || c[0]; }
+  return null;
+}
+function seatWaiting(row){
+  const L = NET.lobby, s = sess; if (!NET.late || !NET.late.size || L.on !== 1 || !s || s.kind !== 'host' || s.done || s.G.state === 3 || (s.mode && s.mode.kind !== 'game')) return false;
+  let any = false;
+  for (const e of row ? [row] : L.pl){
+    if (e[3] !== -1 || !NET.late.has(e[0]) || !NET.guests.has(e[0])) continue;
+    const g = NET.guests.get(e[0]), p = freePlace(s, g && g.w); if (!p) return any;
+    takeSeat(s, p, e[0]); e[3] = p.team; NET.late.delete(e[0]); any = true;
+    if (!row) sysChat(`${e[1]} takes a free place: ${KIT[p.team].name}`);
+  }
+  if (any && !row) publishLobby();
+  return any;
+}
 function rosterRow(p){ return NET.lobby.ro && NET.lobby.ro.find(x => x[0] === p.id); }
 function freeSeat(s, p){
   const fill = NET.lobby.fill;
@@ -13458,7 +13499,7 @@ function freeSeat(s, p){
 function takeSeat(s, p, id){
   const e = NET.lobby.pl.find(x => x[0] === id), was = p.ctrl;
   if (id === NET.me){ p.ctrl = 'human'; p.peer = null; s.locals = [{pid: p.id, slot: 'both', sent: 0, kc: 0}]; pushInputs(); }
-  else { p.ctrl = 'remote'; p.peer = id; p.seenK = null; }
+  else { p.ctrl = 'remote'; p.peer = id; p.seenK = null; p.emSeen = null; p.tapHold = 0; C.setInput(p, 0); p.kicking = false; }
   if (was === 'gone') unparkSeat(s.G, p);
   s.info.set(p.id, {name: e ? e[1] : 'Player', avatar: e ? e[2] : ''});
   const r = rosterRow(p); if (r){ r[2] = 'h'; r[3] = id === NET.me ? '' : id; r[4] = e ? e[1] : 'Player'; r[5] = e ? e[2] : ''; }
@@ -13582,10 +13623,12 @@ function onlineCfg(L){
 }
 function dynIndexes(G){ const out = [0]; for (let i = 1; i < ST.discs.length; i++){ const d = ST.discs[i]; if (d.invMass !== 0 || d.vx || d.vy || d.gx || d.gy) out.push(i); } for (const p of G.players) out.push(p.di); return out; }
 const r4 = v => Math.round(v * 1e4) / 1e4, r5 = v => Math.round(v * 1e5) / 1e5, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+const GP_K = ['touches', 'spikes', 'hits', 'catches', 'outs', 'throws'];
 function hostNet(s){
   const N = {ht: 0, ring: [], rh: [], dyn: dynIndexes(s.G), xs: '', xAt: -99};
   N.beforeTick = s2 => {
     if (NET.T && NET.T.refresh) NET.T.refresh();
+    if (N.ht % 60 === 30) seatWaiting();   // (v31.2)
     for (const p of s2.G.players) if (p.ctrl === 'remote'){ const g = NET.guests.get(p.peer); if (NET.T.quiet && NET.T.quiet(p.peer)){ p.seenI = -1; if (p.input) C.setInput(p, 0); } else if (g) applyRemote(p, g); }   // (v31.1: no word from them for 2.5 s: their keys let go, he stands till they're back)
   };
   N.afterTick = s2 => {
@@ -13620,12 +13663,14 @@ function hostNet(s){
     for (const i of N.dyn){ const q = G.discs[i]; d.push(r2(q.x), r2(q.y), r3(q.vx), r3(q.vy)); }   // (v27.4: 0.01 px and 0.001 px a tick are plenty; was 4 and 5 decimals)
     for (const pl of G.players) p.push(pl.input, pl.kicking ? 1 : 0, pl.kickMin, pl.kickBurst, pl.ackK || 0, pl.pw ? pl.pw * 32 + (pl.pwOff | 0) : 0);   // (v28.34: the power shot's charge)
     const st = G.stats;
-    const o = {h: N.ht, g: NET.lobby ? NET.lobby.gid | 0 : 0, f: G.frame, st: G.state, tm: G.timer, t: r4(G.time), sc: G.score.slice(), ko: G.koTeam, pz: G.pause, cm: G.players.length ? G.discs[G.players[0].di].cMask : 39,
+    const o = {h: N.ht, g: NET.lobby ? NET.lobby.gid | 0 : 0, f: G.frame, st: G.state, tm: G.timer, t: r4(G.time), sc: G.score.slice(), ko: G.koTeam, pz: G.pause, cm: (q => q ? G.discs[q.di].cMask : 39)(G.players.find(q => q.ctrl !== 'gone' && !q.out)),   // (v31.2: of someone on the pitch, not whoever is first: he may be out, or his place empty)
+           
             d, p, e: N.ring.filter((_, i) => N.ht - N.rh[i] < 60)};   // (v27.4: the events of the last second, not always the last 10)
     // (v27.4: the stats when they change, and every second anyway; they were in every snapshot)
     const x = [st.shots[0], st.shots[1], st.sot[0], st.sot[1], st.poss[0], st.poss[1], st.contest, st.passes[0], st.passes[1], (st.saves || [0, 0])[0], (st.saves || [0, 0])[1],
                Math.round((st.hardSave || [0, 0])[0] * 10) / 10, Math.round((st.hardSave || [0, 0])[1] * 10) / 10, (st.posts || [0, 0])[0], (st.posts || [0, 0])[1], (st.fouls || [0, 0])[0], (st.fouls || [0, 0])[1]], xs = x.join();
     if (xs !== N.xs || N.ht - N.xAt >= 60){ o.x = x; N.xs = xs; N.xAt = N.ht; }
+    if (G.cfg.game && s2.mode && N.ht % 60 === 0) o.gp = G.players.map(q => { const r = st.players[q.id] || {}; return GP_K.map(k => r[k] | 0).concat(s2.mode.pts[q.id] | 0, s2.mode.err[q.id] | 0); });   // (v31.2: each player's counts, for whoever takes over as host)
     const b0 = G.discs[0]; if (b0.sp) o.bs = r5(b0.sp); if (b0.spA) o.sa = r4(b0.spA);   // a curving ball's spin (and how far it has turned)
     if (b0.atT > 0) o.ba = [b0.atT, b0.atBy, r5(b0.atAdd || 0), r5(b0.atK || 0), r5(b0.atMax || 0)];   // ...and its kicker still steering it
     { const ch = []; G.players.forEach((q, i) => { if (q.charge > 0) ch.push([i, Math.round(q.charge * 1000)]); }); if (ch.length) o.ch = ch; }   // a free kick's power bar
@@ -13815,10 +13860,10 @@ async function becomeHost(){
   L.pl = old.pl.filter(e => e[0] !== oldHost).map(e => e[0] === oldMe ? [me, e[1], e[2], e[3], undefined, T.kind === 'relay' ? 'r' : 'p'] : e.slice(0, 6));
   L.pl.sort((a, b) => (b[0] === me) - (a[0] === me));
   L.adm = (old.adm || []).filter(id => id !== oldMe && id !== oldHost);
-  Object.assign(NET, {host: true, T, me, lobby: L, guests: new Map(L.pl.filter(e => e[0] !== me).map(e => [e[0], {}])), cmdSeen: new Map(), pass: '', kicked: new Set(), handoff: null, hostGoneAt: 0, hostId: null, startedGid: -1, typing: false,
+  Object.assign(NET, {host: true, T, me, lobby: L, guests: new Map(L.pl.filter(e => e[0] !== me).map(e => [e[0], {}])), cmdSeen: new Map(), pass: '', kicked: new Set(), handoff: null, hostGoneAt: 0, hostId: null, startedGid: -1, typing: false, back: new Map(), late: new Set(Array.isArray(old.wt) ? old.wt.filter(id => id !== oldMe && id !== oldHost) : []),
                      rejoin: new Map(L.pl.filter(e => e[0] !== me).map(e => [e[0], performance.now() + 20000]))});   // (20 s for the others to reconnect, keeping their places)
   resetPing(); T.info = openInfo;
-  if (gs && L.on === 1 && Array.isArray(L.ro) && !gs.mode) promoteSession(gs, L, oldMe, me);
+  if (gs && L.on === 1 && Array.isArray(L.ro) && (gs.snapH >= 0 || !gs.mode)) promoteSession(gs, L, oldMe, me);   // (v31.2: every game, and shootouts: it was football's match only, the others ended)
   else if (L.on === 1){ L.on = 0; L.res = null; sess = null; }
   T.onPeers(onPeersHost);
   publishLobby(); sysChat(`${myNick()} is the host now`);
@@ -13830,7 +13875,7 @@ function promoteSession(gs, L, oldMe, me){
   const fill = L.fill;
   for (const r of L.ro){
     if (r[3] === oldMe){ r[3] = ''; r[2] = 'h'; continue; }
-    if (r[2] === 'h' && !r[3]){ r[2] = fill ? 'a' : 'x'; r[4] = fill ? 'Computer' : ''; r[5] = fill ? 'CP' : ''; }   // (the old host's place)
+    if (r[2] === 'h' && !r[3]){ const cpu = fill || !L.ro.some(q => q !== r && (q[1] ? 1 : 0) === (r[1] ? 1 : 0) && q[2] !== 'x'); r[2] = cpu ? 'a' : 'x'; r[4] = cpu ? 'Computer' : ''; r[5] = cpu ? 'CP' : ''; }   // (the old host's place; v31.2: with nobody left on that side the computer plays on, filling in or not)
   }
   const mine = gs.locals[0] ? gs.locals[0].pid : -1;
   const roster = L.ro.map(r => ({id: r[0], team: r[1] ? 1 : 0, ctrl: r[0] === mine ? 'human' : r[2] === 'a' ? 'ai' : r[2] === 'x' ? 'gone' : 'remote', slot: r[0] === mine ? 'both' : null, peer: r[0] === mine ? null : r[3] || null,
@@ -13840,10 +13885,17 @@ function promoteSession(gs, L, oldMe, me){
   if ((gs.hostIntro || gs.intro) && G.pause >= 120) G.pause = 0;   // (v28.36: the old host's walk-out held it: not a pause of anyone's, the match starts)
   G.score = O.score.slice(); G.sp = O.sp ? Object.assign({}, O.sp) : null; G.eventId = Math.max(G.eventId, gs.lastEv + 1);
   G.discs = O.discs.map(d => Object.assign({}, d));
-  G.players.forEach((p, i) => { const q = O.players[i]; if (!q) return; for (const k of ['slide', 'slideCd', 'down', 'slideDx', 'slideDy', 'slideBall', 'diving', 'kickMin', 'kickBurst', 'charge']) if (q[k] !== undefined) p[k] = q[k]; p.peer = roster[i].peer; if (p.ctrl === 'gone') parkSeat(G, p); });
+  G.players.forEach((p, i) => { const q = O.players[i]; if (!q) return; for (const k of ['slide', 'slideCd', 'down', 'slideDx', 'slideDy', 'slideBall', 'diving', 'kickMin', 'kickBurst', 'charge', 'lives', 'out', 'inv']) if (q[k] !== undefined) p[k] = q[k]; if (p.out){ const d = G.discs[p.di]; d.cMask = d.cGroup = 0; } p.peer = roster[i].peer; if (p.ctrl === 'gone') parkSeat(G, p); });
   if (gs.stats) for (const k of ['shots', 'sot', 'poss', 'passes', 'saves', 'hardSave', 'posts', 'fouls']) if (gs.stats[k] !== undefined) G.stats[k] = Array.isArray(gs.stats[k]) ? gs.stats[k].slice() : gs.stats[k];
   if (gs.stats && gs.stats.contest != null) G.stats.contest = gs.stats.contest;
+  // v31.2: volleyball, badminton, ping pong and dodgeball: the touches, the serve, lives (with the discs and players above),
+  // the points so far and each player's counts; a shootout or a duel: this kick again, and the match it follows
+  if (O.vb) G.vb = Object.assign({}, O.vb, {tid: O.vb.lf});
+  if (gs.mode){ s.mode = gs.mode; s.lastOt = gs.lastOt;
+    if (Array.isArray(gs.gp)) G.players.forEach((p, i) => { const r = gs.gp[i]; if (!Array.isArray(r)) return; const q = C.pstat(G, p); GP_K.forEach((k, j) => { q[k] = r[j] | 0; }); if (s.mode.pts){ s.mode.pts[p.id] = Math.max(s.mode.pts[p.id] | 0, r[GP_K.length] | 0); s.mode.err[p.id] = Math.max(s.mode.err[p.id] | 0, r[GP_K.length + 1] | 0); } });
+    if (s.mode.afterMatch && gs.preG){ const M = s.matchG = gs.preG; M.players.forEach((p, i) => { p.ctrl = G.players[i] ? G.players[i].ctrl : p.ctrl; }); if (gs.stats) for (const k of ['shots', 'sot', 'poss', 'passes', 'saves', 'hardSave', 'posts', 'fouls']) if (gs.stats[k] !== undefined) M.stats[k] = Array.isArray(gs.stats[k]) ? gs.stats[k].slice() : gs.stats[k]; } }
   s.net = hostNet(s); sess = s;
+  if (s.mode && s.mode.pe){ const pe = s.mode.pe; if (pe.over){ G.timer = 9999; setTimeout(() => { if (sess === s && !s.done){ s.done = true; finishMatch(s); } }, 1600); } else { pe.turn = pe.res[0].length > pe.res[1].length ? 1 : 0; s.mode.setup(s); } }
   NET.T.set({s: s.net.snap(s)}); pushInputs();
 }
 function guestLobby(){
@@ -13875,9 +13927,9 @@ function startGuest(L){
   const cfg = onlineCfg(L), pens = !!L.pm && !gm;
   const G = C.newGame(ST, rulesOf(cfg), roster);
   const mine = L.ro.find(r => r[3] === NET.me);
-  const s = {kind: 'guest', cfg, G, info: new Map(roster.map(r => [r.id, {name: r.name, avatar: r.avatar}])), locals: mine ? [{pid: mine[0], slot: 'both', sent: 0, kc: NET.kc || 0, hold: null}] : [],
+  const s = {kind: 'guest', cfg, G, info: new Map(roster.map(r => [r.id, {name: r.name, avatar: r.avatar}])), locals: mine ? [{pid: mine[0], slot: 'both', sent: 0, kc: NET.kc || 0}] : [],
              stats: C.newStats(), offs: [], off: 0, snapH: -1, back: 0, recvAt: 0, lastEv: 0, dyn: dynIndexes(G), gid: L.gid, best: null, last: null, lag: '', ackR: NET.ackR != null ? NET.ackR : null};
-  s.input = (Lc, b) => { NET.kc = Lc.kc; NET.T.set({i: b, k: Lc.kc}); if (Lc.hold != null && b !== Lc.hold) Lc.hold = null;
+  s.input = (Lc, b) => { NET.kc = Lc.kc; NET.T.set({i: b, k: Lc.kc});
     const h = Lc.hist || (Lc.hist = []), now = performance.now(); h.push([now, b]); while (h.length > 2 && now - h[1][0] > 2500) h.shift(); };   // (when each key went: guestView)
   s.update = dt => { if (s.replay){ s.replay.pos += (dt || 16.7) * 0.06 * s.replay.speed; if (s.replay.pos > s.replay.span + 360) s.replay = null; }   // (v28.11: a goal's replay; the host ends it)
     const t = performance.now(); s.lag = s.replay ? '' : NET.verBad ? 'Not the same version as the host: both refresh the page' : s.snapH < 0 ? (s.bad > 20 ? 'Out of step with the host: leave and join again' : 'Connecting…') : t - s.recvAt > 1200 ? 'Waiting for the host…' : ''; if (NET.hostGoneAt && t - NET.hostGoneAt > (NET.handoff ? HANDOFF_MS : 3500)){ leaveOnline(); exitToMenu('The host left the game.'); } };
@@ -13895,8 +13947,10 @@ function guestRoster(s, L){   // someone took a computer's place, moved, or left
   for (const r of L.ro){ const p = s.G.players.find(q => q.id === r[0]); if (!p) continue; p.ctrl = r[2] === 'a' ? 'ai' : r[2] === 'x' ? 'gone' : 'remote'; s.info.set(p.id, {name: clean(r[4], 16), avatar: clean(r[5], 2)}); }
   const mine = L.ro.find(r => r[3] === NET.me);
   if (!mine){ if (s.locals.length) s.locals = []; }
-  else if (!s.locals.length || s.locals[0].pid !== mine[0]){ s.locals = [{pid: mine[0], slot: 'both', sent: 0, kc: NET.kc || 0, hold: null}]; pushInputs(); }
+  else if (!s.locals.length || s.locals[0].pid !== mine[0]){ const was = s.locals.length; s.locals = [{pid: mine[0], slot: 'both', sent: 0, kc: NET.kc || 0}]; pushInputs(); if (!was && s.snapH >= 0){ s.saidIn = true; youreIn(s); } }
 }
+// (v31.2) put into a match that's on: say so, and for whom
+function youreIn(s){ const p = playerById(s.G, s.locals[0].pid); if (!p) return; s.msg = {text: 'YOU\'RE IN', sub: `you play for ${KIT[p.team].name}`, untilMs: performance.now() + 2200, until: 0, team: p.team}; say(`You're in: you took a free place, you play for ${KIT[p.team].name}`, 1); if (kcWanted(s)) kcShow(s); }
 // v28.7 ("everytime we started new game/restarted game ... me as the joiner of the game screen just freezes and i have to
 // leave and rejoin"): the last match's last snapshot (tick 10000, say) could be the new match's first here, when the
 // new match's own came a moment after the room's news of it: then every one of the new match (ticks 2, 4, ...) was
@@ -13915,15 +13969,16 @@ function guestApply(s, o){
     return;
   }
   s.bad = 0;
+  if (o.pk && !s.mode && !s.preG){ s.preG = C.copyGame(G); s.preG.state = 3; }   // (v31.2: the match as it ended, for the results if this page has to take the shootout over)
   G.frame = o.f; G.state = o.st; G.timer = o.tm; G.time = o.t; G.score = [o.sc[0] | 0, o.sc[1] | 0]; G.koTeam = o.ko ? 1 : 0; G.pause = o.pz | 0;
   { const hin = o.in | 0; s.hostIntro = hin > 0;   // (v28.34: the host's walk-out: shown here too, from as far in as it is)
     if (hin && !s.introSeen){ s.introSeen = true; if (SET.intro && !s.mode) introStart(s, hin); }
     else if (!hin && s.intro) introEnd(s); }
   let k = 0; for (const i of s.dyn){ const q = G.discs[i]; q.x = +o.d[k++]; q.y = +o.d[k++]; q.vx = +o.d[k++]; q.vy = +o.d[k++]; }
-  G.players.forEach((p, j) => { const b = j * 6; p.input = o.p[b] | 0; p.kicking = !!o.p[b + 1]; p.kickMin = o.p[b + 2] | 0; p.kickBurst = o.p[b + 3] | 0; p.ackK = o.p[b + 4] | 0; { const w = o.p[b + 5] | 0; p.pw = w >> 5; p.pwOff = w & 31; } G.discs[p.di].cMask = o.cm | 0; });
+  G.players.forEach((p, j) => { const b = j * 6; p.input = o.p[b] | 0; p.kicking = !!o.p[b + 1]; p.kickMin = o.p[b + 2] | 0; p.kickBurst = o.p[b + 3] | 0; p.ackK = o.p[b + 4] | 0; { const w = o.p[b + 5] | 0; p.pw = w >> 5; p.pwOff = w & 31; } });
   s.typing = Array.isArray(o.ty) ? o.ty.filter(v => Number.isInteger(v)).slice(0, 16) : [];
   for (const L of s.locals) ackTrack(s, L, G.players.find(q => q.id === L.pid), o.h, s.snapH >= 0 ? Math.min(6, o.h - s.snapH) : 1);
-  if (o.pk && !s.mode){ s.mode = pensMode(false, true); s.mode.afterMatch = true; }   // a shootout after the match
+  if (o.pk && !s.mode){ s.mode = pensMode(false, true); s.mode.afterMatch = true; }   // a shootout after the match (the match itself: preG, above)
   if (o.pk && s.mode && s.mode.unwire) s.mode.unwire(s, o.pk);
   G.discs[0].sp = isFinite(+o.bs) ? +o.bs : 0; G.discs[0].spA = isFinite(+o.sa) ? +o.sa : 0;
   { const ba = Array.isArray(o.ba) ? o.ba : null, b0 = G.discs[0]; b0.atT = ba ? Math.max(0, Math.min(60, ba[0] | 0)) : 0; b0.atBy = ba ? ba[1] | 0 : -1;
@@ -13941,6 +13996,8 @@ function guestApply(s, o){
       G.players.forEach((q, j) => { const r = o.db[1][j]; if (Array.isArray(r)){ q.lives = r[0] | 0; q.out = !!r[1]; q.inv = r[2] | 0; } });
     }
   }
+  for (const p of G.players){ const d = G.discs[p.di], off = p.ctrl === 'gone' || p.out; d.cMask = off ? 0 : o.cm | 0; d.cGroup = off ? 0 : C.TEAMS[p.team].group | ST.pp.cGroup; }   // (v31.2: nobody bumps into an empty place or someone who is out)
+  if (Array.isArray(o.gp) && o.gp.length === G.players.length) s.gp = o.gp;
   const fk = o.fk; G.sp = Array.isArray(fk) && fk.length >= 12 ? {kind: fk[0] ? 'pen' : 'fk', team: fk[1] ? 1 : 0, x: +fk[2] || 0, y: +fk[3] || 0, t: fk[4] | 0, hold: fk[5] | 0, tk: fk[6] | 0, kp: fk[7] | 0, gx: +fk[8] || 0, gy: +fk[9] || 0, half: +fk[10] || 0, inward: fk[11] < 0 ? -1 : 1, aim: fk.length > 12 && fk[12] != null && isFinite(+fk[12]) ? +fk[12] : null, turn: 0, side: Math.max(-5, Math.min(5, fk[13] | 0))} : null;
   if (Array.isArray(o.x) && o.x.length >= 9){ const x = o.x; Object.assign(s.stats, {shots: [x[0], x[1]], sot: [x[2], x[3]], poss: [x[4], x[5]], contest: x[6], passes: [x[7], x[8]]}); if (x.length >= 11) s.stats.saves = [+x[9] || 0, +x[10] || 0]; if (x.length >= 15){ s.stats.hardSave = [+x[11] || 0, +x[12] || 0]; s.stats.posts = [+x[13] || 0, +x[14] || 0]; } if (x.length >= 17) s.stats.fouls = [+x[15] || 0, +x[16] || 0]; }
   // clock: Haxball estimates the host's frame from the middle of recent arrival offsets
@@ -13951,6 +14008,7 @@ function guestApply(s, o){
   const so = s.offs.slice().sort((a, b) => a - b), mo = so[so.length >> 1];
   s.off = s.snapH < 0 || Math.abs(mo - s.off) > OFF_JUMP ? mo : s.off + (mo - s.off) * OFF_EASE;
   // joining in the middle of a match: what already happened is not news
+  if (s.snapH < 0 && o.f > 120 && s.locals.length && !s.saidIn){ s.saidIn = true; youreIn(s); }   // (v31.2)
   if (s.snapH < 0 && Array.isArray(o.e)) for (const ev of o.e) if (Array.isArray(ev) && ev[0] > s.lastEv) s.lastEv = ev[0];
   s.snapH = o.h; s.recvAt = now; guestRec(s, o.f | 0);
   if (s.full) fullRec(s);
@@ -13981,7 +14039,7 @@ function guestApply(s, o){
     else if (t === 't'){ sfx.whistle(1); say('Time is up!'); refAct('arms', 'Time!', {ms: 1800}); }
     else if (t === 'e'){ sfx.whistle(1.2); const w = ev[2]; if (w === 0 || w === 1) fireworks(w, 7); refAct('arms', 'Full time!', {ms: 2600}); }
     else if (t === 'o'){ if (ev[3]) refPlayOn(ev[2] ? 1 : 0); }   // (v28.22: a bump, no foul; v28.70: only when he had the ball)
-    else if (t === 'r'){ for (const L of s.locals) L.hold = L.sent; if (s.full) s.full.cut = G.frame; fxEnd(); refGoalNow(); }
+    else if (t === 'r'){ if (s.full) s.full.cut = G.frame; fxEnd(); refGoalNow(); }
     else if (t === 'f'){ const fo = G.players.find(q => q.id === ev[3]), vi = G.players.find(q => q.id === ev[4]); foulFx(s, {team: ev[2] ? 1 : 0, pid: ev[3], vid: ev[4], pen: !!ev[7], card: !!ev[8]}, fo ? nameOf(s, fo) : '', vi ? nameOf(s, vi) : ''); }
     else if (t === 'q'){ if (G.players.some(q => q.id === ev[2])) callFx(ev[2]); }
     else if (t === 'm'){ const q = G.players.find(x => x.id === ev[2]), f = q && fx.emo.get(q.id); if (q && !(s.locals.some(L => L.pid === q.id) && f && performance.now() - f.t0 < 1500)) emoteFx(q.id, ev[3] | 0); }   // (yours was shown when you sent it)
@@ -14028,7 +14086,7 @@ function keysAt(L, k, s, R, have){
   const h = L.hist, t = (k - s.off - R) / 0.06;
   let i = h.length - 1; while (i > have && h[i][0] > t) i--;
   if (i < 0) return null;
-  const b = h[i][1]; return L.hold != null && b === L.hold ? 0 : b;
+  return h[i][1];
 }
 // v28.0 ("even on 23ms ping i put 93ms extrap, cuz they r kinda different"; "sometimes it curls away"): drawn ahead,
 // the others' and the ball's guessed moves (a curl picked from where the keeper was guessed to be, too) were put right
@@ -14119,7 +14177,7 @@ function guestView(s, real, G0, h0){
   }
   for (const L of s.locals){   // predict your own keys right away, as Haxball's client does
     const p = base.players.find(q => q.id === L.pid); if (!p) continue;
-    const bits = L.hold != null && L.sent === L.hold ? 0 : L.sent;
+    const bits = L.sent;
     if (!(bits & 16)) p.kicking = false; else if (L.kc > (p.ackK | 0)) p.kicking = true;
     p.input = bits;
   }
@@ -14257,7 +14315,7 @@ function renderWho1(){
       const st = document.createElement('span'); st.className = 'frst'; st.textContent = o.s === 'room' ? `in a room${o.lk ? ' 🔒' : ''}` : o.s === 'match' ? 'playing online' : o.s === 'solo' ? 'playing the computer' : o.s === 'prac' ? 'practising' : 'online'; r.append(st);
       const act = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost sm'; b.textContent = t; b.onclick = e => { e.currentTarget.blur(); fn(); }; r.append(b); };
       const c = /^[a-z0-9]{4,6}$/.test(o.c || '') ? o.c : '';
-      if (c && !NET.on && o.s === 'room' && !o.lk) act('Join', () => frJoin(c));
+      if (c && !NET.on && (o.s === 'room' || o.s === 'match') && !o.lk) act('Join', () => frJoin(c));
       if (!NET.on && ['free', 'solo', 'prac', undefined].includes(o.s)) act('Invite', () => frHostInvite(f));   // (v28.87: not in a room yet: one is made, then the invite)
       if (NET.on && NET.code && ['free', 'solo', 'prac', undefined].includes(o.s) && !(c && c === NET.code)) act('Invite', () => { frSend(f, {k: 'inv', c: NET.code}); try { sysChat(`Invited ${clean(o.n || '', 16) || 'them'}`); } catch (e) {} });
       act('', () => { FR.dmNames[f] = clean(o.n || '', 16) || f.toUpperCase(); dmSave(); dmOpen(f); }); r.lastChild.className = 'ghost sm dmb'; r.lastChild.prepend(icEl('chat')); r.lastChild.title = 'Send a message';
@@ -14460,7 +14518,7 @@ function renderFriends(){
       const act = (t, fn, cls, ic) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost sm' + (cls ? ' ' + cls : ''); b.textContent = t; if (ic) b.prepend(icEl(ic), t ? ' ' : ''); b.onclick = e => { e.currentTarget.blur(); fn(); }; r.append(b); };
       // (v28.65, spectate friends: 👁 Watch joins as a spectator; in a match that's what Join did anyway, so it says Watch)
       if (o || (FR.cls && !lobbyView)){ const u = FR.unread.get(x.f) || 0; act(u ? String(u) : '', () => dmOpen(x.f), u ? 'dmnew' : 'dmb', 'chat'); r.lastChild.title = o ? `Chat with ${nm.textContent}` : `Leave ${nm.textContent} a message for next time they're on`; }
-      if (o && o.c && !NET.on && o.s === 'room') act('Join', () => frJoin(o.c));
+      if (o && o.c && !NET.on && (o.s === 'room' || o.s === 'match')) act('Join', () => frJoin(o.c));   // (v31.2: a match on too: you take a computer's place)
       if (o && o.c && !NET.on && (o.s === 'room' || o.s === 'match')) act('Watch', () => frJoin(o.c, true), '', 'eye');
       if (o && NET.on && NET.code && (o.s === 'free' || o.s === 'solo' || o.s === 'prac')) act('Invite', () => { frSend(x.f, {k: 'inv', c: NET.code}); sysChat(`Invited ${(o && o.n) || x.n || 'your friend'}`); });
       else if (o && !NET.on && !lobbyView && (o.s === 'free' || o.s === 'solo' || o.s === 'prac')){ act('Invite', () => frHostInvite(x.f)); r.lastChild.title = `Make a room and invite ${nm.textContent}`; }
@@ -14831,16 +14889,11 @@ function focusCheck(){
 $('focusNote').addEventListener('click', e => { if (e.target.closest('button')) return; try { window.focus(); } catch (err) {} });
 $('popBtn2').addEventListener('click', () => popOut());
 
-// after a goal everyone's keys are let go, as in Haxball: a key held down through it does nothing until pressed again.
-// Holding one at the kick-off without moving gets a reminder (once each time)
-let stuckT = 0, stuckSaid = false;
+// (v31.2: keys stay held through a kick-off (C.resetPositions, keep): the reminder to press them again is gone. Keys pressed
+// to skip a goal's replay: sent again once it's over)
 function keyHintCheck(){
-  const s = sess; let stuck = false;
-  if (s && s.skipHeld && s.G && s.G.state !== 2){ s.skipHeld = false; if (s.G.state === 0 && s.locals){ for (const L of s.locals) L.sent = -1; pushInputs(); } }   // see the replay skip
-  if (s && s.kind === 'local' && !s.mode && s.G && s.G.state === 0 && s.G.pause === 0 && !s.replay && s.locals)
-    for (const L of s.locals){ if (!(L.sent & 15)) continue; const p = s.G.players.find(q => q.id === L.pid); if (p && p.ctrl === 'human' && !(p.input & 15)) stuck = true; }
-  if (!stuck){ stuckT = 0; stuckSaid = false; return; }
-  if (++stuckT > 30 && !stuckSaid){ stuckSaid = true; say('Keys reset after each goal, as in Haxball: let go and press again to move', 1); }
+  const s = sess;
+  if (s && s.skipHeld && s.G && s.G.state !== 2){ s.skipHeld = false; if (s.G.state === 0 && s.locals){ for (const L of s.locals) L.sent = -1; pushInputs(); } }
 }
 
 // ---------- touch: an 8-way stick and a kick button, like keys ----------
