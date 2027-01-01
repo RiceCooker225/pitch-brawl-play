@@ -1265,6 +1265,8 @@
   .panelx{position:fixed;z-index:70;display:inline-flex;align-items:center;gap:7px;background:#1f232b;border:2px solid var(--accent);border-radius:0;color:#fff;font:700 15px/1 var(--cond),sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:9px 14px;box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer}
   .panelx .pxx{color:var(--accent);font-size:14px} .panelx:hover{background:var(--accent);color:#15100a} .panelx:hover .pxx{color:#15100a}
   .panelx[hidden]{display:none}
+  .pxon #setDone,.pxon #helpDone{visibility:hidden}   /* (v31.1: two Done buttons, one half under the other) */
+  body.menuup.pxon .corner{visibility:hidden}   /* (v31.1: Suggestions stuck out from behind ✕ Done) */
   /* v30.1 ("beginner friendly showing every control like before game"): before a match, every key for that game and what it does */
   .kcard{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;width:min(600px,calc(100vw - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;gap:8px;background:rgba(22,25,33,.96);border:1px solid #4d5566;border-top:4px solid var(--accent);padding:14px 18px 12px;box-shadow:0 16px 44px rgba(0,0,0,.5);color:#d6dbe6;text-align:left}
   .kcard[hidden]{display:none}
@@ -3976,6 +3978,7 @@ function PBAI(C){
   // leaves a ball to a person of his who gets there no more than KP_YIELD ticks after him (and before them), and passes
   // to a person only from KP_PASS_MIN px off (closer, a full kick bounced off him)
   let SHOW = 1, SHOW_D = [150, 210, 270];   // (v27.7: see showPlan)
+  let JAM_T = 110, JAM_R = 45, JAM_Q = 0.35, JAM_COS = 0.94, JAM_DEF = 250, JAM_FORCE = 100, JAM_KICK = 0;   // (v31.1, digPlan)
   let CALL_T = 180, CALL_NEAR = 0.1, KP_HOLD_T = 0, KP_YIELD = 6, KP_PASS_MIN = 80, KP_CLEAR_T = 20, KP_CLEAR_N = 10, KP_RUSH_CALL = 1, CALL_RUSH_T = 90, CALL_RUSH_R = 420, KP_WON = 0, KP_WON_T = 90, KP_WON_BY = 4, KP_AT_GAP = 8, KP_RUSH_THRU = 0, CALL_HOLD_T = 60, CALL_HOLD_GAP = 20, AUTO_RUSH_R = 300, AUTO_RUSH_LANE = 60, AUTO_RUSH_COMING = 0.3, KP_RUSH_CHARGE = 1, KP_RUSH_SLIDE = 0.8, KP_RECV = 1, RECV_V = 1.5, RECV_EARLY = 6, RECV_FOE = 60, RECV_AWAY = 0.5, KP_DANCE = 20, KP_HURRY = 30, KP_NOW_FOE = 30, KP_NOW_FWD = 0.35, KP_NOW_GAIN = 40, KP_PATH = 1, KP_PATH_V = 3.5, KP_PATH_R = 0.3, KP_PATH_EARLY = 4, STUCK_T = 90, AI_POWER = 1, SHOT_FIRST = 1, KO_GUARD = 60, POWER_FOE = 25, POWER_RANGE = 430, POWER_GAIN = 6, POWER_EXTRA = 4, AUTO_RUSH_LATE = 16, KEEP_MAXD = 45, KNOCK_WIN = 1, KNOCK_MARGIN = 2, KNOCK_CONTEST = 15, KP_OPEN_RUSH = 1, OPEN_R = 280, OPEN_SLACK = 0, OPEN_FOE = 8, SHOT_KREACH = 1.15, CLOSE_STRAIGHT = 0, STRAIGHT_FLOOR = 2, AGGR_MIN = 15, GS_REACH = 1, GS_SPEED = 2, GS_MARGIN = 0, GS_PATH = 1, GS_WALL = 70, GS_RUN = 1, GS_KEEP = 2, GS_TOL = 0, GS_WALLRUN = 1, GS_FRONT = 30, SLIDE_WALL = 60, BARGE_V = 1.2;   // (*RUSH*: v27.6)   // (KP_CLEAR_*: v27.5, see clearBlocked)
   let THRU_PASS = 1, THRU_AHEAD = 100, RECV_REACT = 10, PASS_ADV = 10, PASS_SAFE = -30, KEEP_LINEUP = 12, KEEP_CAREFUL = 1, KEEP_PTOL = 0.07, THRU_KZONE = 240, THRU_MARGIN = 0;
   // v24:
@@ -4409,6 +4412,7 @@ function PBAI(C){
         const k = fkOut(sp, me, mx, my); return finish(G, ST, t, L, mem, me, p, arrive(t, me, k[0], k[1]), false);
       }
     } else mem.spPen = false;
+    mem.jam = p.role !== 'keeper' && jamNow(G, ST, mem, ball);
     const replan = !mem.plan || G.frame - mem.planAt >= L.every || mem.planFrame !== G.frame - 1 && mem.planFrame !== G.frame;
     mem.planFrame = G.frame;
     if (replan){ mem.planAt = G.frame; mem.plan = plan(G, ST, t, p, th, L, mem, P, team, own, opp, oppGoal, dir, rr); }
@@ -4425,6 +4429,12 @@ function PBAI(C){
       const bx = ball.x - me.x, by = ball.y - me.y, dist = Math.hypot(bx, by);
       if (dist > 0 && dist - rr < 4 + th.pre && bx * pl.out[0] + by * pl.out[1] > (pl.press ? PRESS_SIDE : 0.1) * dist) wantKick = true;   // (pressing: a kick sideways too, not a push)
       if (wantKick && pl.press && KP_INTOFOE && intoFoe(G, D, team, ball, bx / dist, by / dist)) wantKick = false;   // (v26.9: not straight back into the man)
+    } else if (pl.mode === 'dig'){   // (v31.1, digPlan: round behind it, and hooked out once I'm there)
+      const Dx = pl.D[0], Dy = pl.D[1], tx = ball.x - Dx * (rr + 1), ty = ball.y - Dy * (rr + 1), bw = ballDetour(me, ball, tx, ty, rr);
+      v = bw ? arrive(t, me, bw[0], bw[1], t.vmax) : arrive(t, me, tx, ty, null);
+      let bx = ball.x - me.x, by = ball.y - me.y, dist = Math.hypot(bx, by);
+      if (pl.force){ v = arrive(t, me, ball.x, ball.y, t.vmax); if (dist > 0 && dist - rr < 4 && !sweepIn(G, ST, t, ball, [bx / dist, by / dist], goalOf(ST, team))) wantKick = (G.frame & 7) < 4; }   // (a fresh press each time)
+      else if (dist > 0 && dist - rr < 4 && (bx * Dx + by * Dy) / dist > JAM_COS){ if (pl.push) v = arrive(t, me, ball.x + Dx * 12, ball.y + Dy * 12, t.vmax); else wantKick = true; }   // (alone: run out with it, rather than give it away)
     } else if (pl.mode === 'beside'){   // (v31.0, besidePlan: run up beside it, knocked the first tick that doesn't send it in)
       const el = G.frame - mem.planAt, n = Math.max(3, Math.min(pl.n - el, P.length - 1, t.N)), q = P[n], qv = Math.hypot(q.vx, q.vy) || 1, ux = q.vx / qv, uy = q.vy / qv;
       const ex = q.x - uy * pl.off + ux * pl.lead - me.x - me.vx * t.KD[n], ey = q.y + ux * pl.off + uy * pl.lead - me.y - me.vy * t.KD[n], l = Math.hypot(ex, ey);
@@ -4762,6 +4772,7 @@ function PBAI(C){
     // goalSideReach); going straight for it there, I ran into his side: 2v2, won it 20-34 times in 40 (t_tackle.js WALL=1 SIZE=2))
     const carrier = GS_REACH && fd && Math.hypot(fd.x - ballNow.x, fd.y - ballNow.y) < rr + 12 ? fd : null;
     const wallRun = GS_WALLRUN && carrier && Math.hypot(carrier.vx, carrier.vy) > GS_RUN && Math.abs(ballNow.y) > C.ballArea(ST).y - GS_WALL && goalSideBy(me, ballNow, own) < GS_FRONT && !(mem.wait > th.patience);
+    if (iChase && mem.jam){ const dg = digPlan(G, ST, t, p, mem, team, own, opp, oppGoal, dir, rr); if (dg) return dg; }
     if (iChase){ const bs = besidePlan(G, ST, t, p, P, team, rr, mates, own); if (bs) return bs; }
     if (iChase && !wallRun && (nMe <= nFoe + aggr || nMe < 6 || mem.wait > th.patience || barge)){
       const a = attackPlan(G, ST, t, p, th, L, mem, P, team, own, opp, oppGoal, dir, rr, nMe, nFoe, mates, foes);
@@ -5164,6 +5175,39 @@ function PBAI(C){
     const e = P[P.length - 1], b0 = G.discs[0]; if (!(Math.hypot(e.vx, e.vy) > 0.3)) return -1;
     const c = shotOnGoal(ST, C.ballPath(ST, {x: e.x, y: e.y, vx: e.vx, vy: e.vy, gx: 0, gy: 0, radius: b0.radius, bCoef: b0.bCoef, invMass: b0.invMass, damping: b0.damping, cMask: b0.cMask, cGroup: b0.cGroup}, SWEEP_EXT, G.discs), g);
     return c >= 0 ? P.length - 1 + c : -1;
+  }
+  // v31.1: the ball going nowhere by a wall. In a corner of theirs, a man near, he ran straight at it (STR_HURRY_T) and
+  // pinned it there, it came back off the walls onto him, and the other waited goal-side of it: 1v1 Insane, computer v
+  // computer, a third of the match, up to three minutes at a time (tests/stall.js). Within JAM_R px for JAM_T ticks and
+  // near a wall: whoever's nearest steps round behind it (there's room past the line) and hooks it out, to in front of
+  // their goal or away from his own. Alone (1v1) he runs out with it: kicked, it was the other's (tests/h2h.js). The side
+  // defending gives it JAM_DEF ticks more: going for it at once left the goal open (1v1 Insane W62 L129). Tried and
+  // dropped: hooking it away from where theirs would get it (goals 164-254)
+  function jamNow(G, ST, mem, ball){
+    if (!JAM_T || G.state !== 1 || G.sp){ mem.jn = 0; return false; }
+    if (mem.jf !== G.frame - 1 || mem.jx == null || Math.hypot(ball.x - mem.jx, ball.y - mem.jy) > JAM_R){ mem.jx = ball.x; mem.jy = ball.y; mem.jn = 0; }
+    mem.jf = G.frame; mem.jn++;
+    const a = C.ballArea(ST); return mem.jn > JAM_T && (Math.abs(ball.x) > a.x - JAM_R || Math.abs(ball.y) > a.y - JAM_R);
+  }
+  function digPlan(G, ST, t, p, mem, team, own, opp, oppGoal, dir, rr){
+    const D = G.discs, me = D[p.di], b = D[0], W = ST.width - me.radius, H = ST.height - me.radius, ownG = goalOf(ST, team);
+    const atk = Math.hypot(b.x - opp.x, b.y - opp.y) < Math.hypot(b.x - own.x, b.y - own.y); if (!atk && mem.jn <= JAM_T + JAM_DEF) return null;
+    const solo = !G.players.some(q => q !== p && q.team === team && q.ctrl !== 'gone'), now = Math.atan2(b.y - me.y, b.x - me.x); let best = null;
+    for (let i = 0; i < 24; i++){
+      const a = i * Math.PI / 12, ux = Math.cos(a), uy = Math.sin(a), sx = b.x - ux * rr, sy = b.y - uy * rr;
+      if (Math.abs(sx) > W || Math.abs(sy) > H) continue;   // (no room to stand there)
+      const S = C.ballPath(ST, {x: b.x, y: b.y, vx: ux * t.kickV, vy: uy * t.kickV, gx: 0, gy: 0, radius: b.radius, bCoef: b.bCoef, invMass: b.invMass, damping: b.damping, cMask: b.cMask, cGroup: b.cGroup}, 45, D), e = S[S.length - 1];
+      if (S.some((q, k) => k > 3 && Math.hypot(q.x - sx, q.y - sy) < rr - 2)) continue;   // (straight back onto me)
+      const goal = shotOnGoal(ST, S, oppGoal) >= 0;
+      if (!goal && Math.hypot(e.x - b.x, e.y - b.y) < 90 || shotOnGoal(ST, S, ownG) >= 0) continue;
+      let turn = Math.abs(a - now) % (2 * Math.PI); if (turn > Math.PI) turn = 2 * Math.PI - turn;
+      let sc = (goal ? 200 : atk ? -Math.hypot(e.x - (opp.x - dir * 90), e.y - opp.y) : Math.min(300, Math.hypot(e.x - own.x, e.y - own.y))) * JAM_Q - turn * (rr + 9) / t.vmax;
+      if (mem.digA === i) sc += 10;
+      if (!best || sc > best.sc) best = {sc, i, D: [ux, uy], push: !goal && solo && atk && !JAM_KICK};
+    }
+    // (two of us in each other's way round it: JAM_FORCE ticks of that, then straight at it)
+    const force = mem.jn > JAM_T + JAM_FORCE + (atk ? 0 : JAM_DEF);
+    mem.digA = best ? best.i : -1; return force ? {mode: 'dig', kind: 'clear', br: 'dig', D: [Math.cos(now), Math.sin(now)], n: 1, force: true} : best ? {mode: 'dig', kind: 'clear', br: 'dig', D: best.D, n: 1, push: best.push} : null;
   }
   function besidePlan(G, ST, t, p, P, team, rr, mates, own){
     if (!BESIDE || G.state !== 1) return null;
@@ -5779,11 +5823,20 @@ function PBAI(C){
   // line is sometimes played when out, or left when in
   const SIDE_LEAVE = [0.25, 0.7, 0.88, 0.97], SIDE_JUDGE = [14, 9, 5, 2];
   let SPIKE_MISS = [0.85, 0.65, 0.5, 0.35], SPIKE_D = 75, SM_RUN = 2.5, SM_UP = 9;   // (v31.0: to get under a smash: px a tick, and the ticks a jump needs)
+  const SIDE_HOME = [[0.5], [0.5], [0.3, 0.72], [0.22, 0.52, 0.82], [0.17, 0.4, 0.62, 0.85]];
   function sideThink(G, ST, p, L, mem){
     const D = G.discs, me = D[p.di], b = D[0], c = C.courtOf(ST), S = C.SIDE[G.cfg.game], N = C.NETG[G.cfg.game], F = c.H, NT = F - c.net;
     const sx = p.team === 0 ? -1 : 1, dir = -sx, reach = me.radius + b.radius + S.gap - 3, V = G.vb || {};
-    const mates = G.players.filter(q => q.team === p.team && q.ctrl !== 'gone'), idx = mates.indexOf(p), nM = mates.length;
-    const home = sx * c.W * (nM <= 1 ? 0.5 : idx === 0 ? 0.3 : 0.72);
+    // (v31.1: two who'd changed places stood leaning on each other, each on his way to the spot behind the other, up to 7 s:
+    // they swap spots then. Three or four a side all but one had the same spot: one each now, by who's nearer the net)
+    const mates = G.players.filter(q => q.team === p.team && q.ctrl !== 'gone'), nM = mates.length, mx = Math.abs(me.x); let idx = mates.indexOf(p);
+    if (nM > 2) idx = mates.filter(q => q !== p && (Math.abs(D[q.di].x) < mx - 0.01 || Math.abs(Math.abs(D[q.di].x) - mx) <= 0.01 && q.id < p.id)).length;
+    else if (nM === 2){
+      const m = D[mates[1 - idx].di], nearer = mx < Math.abs(m.x), want = (idx ^ (mem.spotSw ? 1 : 0)) === 0;
+      if (nearer !== want && Math.abs(m.x - me.x) < me.radius + m.radius + 2 && Math.abs(m.y - me.y) < me.radius && Math.abs(me.vx) < 0.3){ if ((mem.lean = (mem.lean || 0) + 1) > 6){ mem.lean = 0; mem.spotSw = !mem.spotSw; } } else mem.lean = 0;
+      if (mem.spotSw) idx = 1 - idx;
+    }
+    const home = sx * c.W * (SIDE_HOME[Math.min(4, nM)] || SIDE_HOME[4])[Math.min(3, idx)];
     const gap = Math.hypot(b.x - me.x, b.y - me.y) - me.radius - b.radius, ground = me.y >= F - me.radius - 0.8;
     const lvl = Math.max(0, GL.indexOf(L));
     const shotKeys = () => {   // the shot, once a touch: deep (towards the net), short (away) or the middle
@@ -5951,6 +6004,7 @@ function PBAI(C){
     if ('kpress' in o) KEEP_PRESS = o.kpress; if ('kpressLate' in o) KEEP_PRESS_LATE = o.kpressLate; if ('kpMargin' in o) KP_MARGIN = o.kpMargin; if ('kpRcap' in o) KP_RCAP = o.kpRcap; if ('kpRecheck' in o) KP_RECHECK = o.kpRecheck;
     if ('clearSmart' in o) CLEAR_SMART = o.clearSmart; if ('clearFwd' in o) CLEAR_FWD = o.clearFwd; if ('clearFar' in o) CLEAR_FAR = o.clearFar; if ('clearTurn' in o) CLEAR_TURN = o.clearTurn; if ('clearTurnFree' in o) CLEAR_TURN_FREE = o.clearTurnFree; if ('kpIntoFoe' in o) KP_INTOFOE = o.kpIntoFoe; if ('kpFoeR' in o) KP_FOE_R = o.kpFoeR; if ('kpFoeCos' in o) KP_FOE_COS = o.kpFoeCos; if ('kpCommit' in o) KP_COMMIT = o.kpCommit; if ('kpCommitZone' in o) KP_COMMIT_ZONE = o.kpCommitZone; if ('kpCommitLate' in o) KP_COMMIT_LATE = o.kpCommitLate; if ('kpFront' in o) KP_FRONT = o.kpFront; if ('kpDeflect' in o) KP_DEFLECT = o.kpDeflect; if ('kpAvoid' in o) KP_AVOID = o.kpAvoid; if ('kpSafeKick' in o) KP_SAFEKICK = o.kpSafeKick; if ('kpGside' in o) KP_GSIDE = o.kpGside; if ('kpDive' in o) KP_DIVE = o.kpDive; if ('kpDiveLine' in o) KP_DIVE_LINE = o.kpDiveLine; if ('kpDiveAi' in o) KP_DIVE_AI = o.kpDiveAi; if ('kpDiveP' in o) KP_DIVE_P = o.kpDiveP; if ('kpDiveTight' in o) KP_DIVE_TIGHT = o.kpDiveTight; if ('shotBlock' in o) SHOT_BLOCK = o.shotBlock; if ('sbP' in o) SB_P = o.sbP;
     if ('show' in o) SHOW = o.show; if ('showD' in o) SHOW_D = o.showD;
+    if ('jamT' in o) JAM_T = o.jamT; if ('jamR' in o) JAM_R = o.jamR; if ('jamQ' in o) JAM_Q = o.jamQ; if ('jamCos' in o) JAM_COS = o.jamCos; if ('jamDef' in o) JAM_DEF = o.jamDef; if ('jamKick' in o) JAM_KICK = o.jamKick;
     if ('callT' in o) CALL_T = o.callT; if ('kpHoldT' in o) KP_HOLD_T = o.kpHoldT; if ('kpYield' in o) KP_YIELD = o.kpYield; if ('kpPassMin' in o) KP_PASS_MIN = o.kpPassMin; if ('kpClearT' in o) KP_CLEAR_T = o.kpClearT; if ('kpClearN' in o) KP_CLEAR_N = o.kpClearN; if ('kpRushCall' in o) KP_RUSH_CALL = o.kpRushCall; if ('kpWonT' in o) KP_WON_T = o.kpWonT; if ('kpWon' in o) KP_WON = o.kpWon; if ('kpRushThru' in o) KP_RUSH_THRU = o.kpRushThru; if ('kpWonBy' in o) KP_WON_BY = o.kpWonBy; if ('kpAtGap' in o) KP_AT_GAP = o.kpAtGap; if ('callHoldT' in o) CALL_HOLD_T = o.callHoldT; if ('autoRushR' in o) AUTO_RUSH_R = o.autoRushR; if ('callRushR' in o) CALL_RUSH_R = o.callRushR; if ('callRushT' in o) CALL_RUSH_T = o.callRushT; if ('rushCharge' in o) KP_RUSH_CHARGE = o.rushCharge; if ('rushSlide' in o) KP_RUSH_SLIDE = o.rushSlide; if ('kpRecv' in o) KP_RECV = o.kpRecv; if ('recvV' in o) RECV_V = o.recvV; if ('recvEarly' in o) RECV_EARLY = o.recvEarly; if ('recvFoe' in o) RECV_FOE = o.recvFoe; if ('recvAway' in o) RECV_AWAY = o.recvAway; if ('kpDance' in o) KP_DANCE = o.kpDance; if ('kpHurry' in o) KP_HURRY = o.kpHurry; if ('kpNowFoe' in o) KP_NOW_FOE = o.kpNowFoe; if ('kpNowFwd' in o) KP_NOW_FWD = o.kpNowFwd; if ('kpNowGain' in o) KP_NOW_GAIN = o.kpNowGain; if ('kpPath' in o) KP_PATH = o.kpPath; if ('kpPathV' in o) KP_PATH_V = o.kpPathV; if ('kpPathR' in o) KP_PATH_R = o.kpPathR; if ('kpPathEarly' in o) KP_PATH_EARLY = o.kpPathEarly; if ('stuckT' in o) STUCK_T = o.stuckT; if ('aiPower' in o) AI_POWER = o.aiPower; if ('shotFirst' in o) SHOT_FIRST = o.shotFirst; if ('koGuard' in o) KO_GUARD = o.koGuard; if ('powerFoe' in o) POWER_FOE = o.powerFoe; if ('powerRange' in o) POWER_RANGE = o.powerRange; if ('powerGain' in o) POWER_GAIN = o.powerGain; if ('autoRushLane' in o) AUTO_RUSH_LANE = o.autoRushLane; if ('autoRushLate' in o) AUTO_RUSH_LATE = o.autoRushLate; if ('knockWin' in o) KNOCK_WIN = o.knockWin; if ('knockContest' in o) KNOCK_CONTEST = o.knockContest; if ('openRush' in o) KP_OPEN_RUSH = o.openRush; if ('shotKreach' in o) SHOT_KREACH = o.shotKreach; if ('closeStraight' in o) CLOSE_STRAIGHT = o.closeStraight; if ('straightFloor' in o) STRAIGHT_FLOOR = o.straightFloor; if ('aggrMin' in o) AGGR_MIN = o.aggrMin; if ('gsReach' in o) GS_REACH = o.gsReach; if ('gsSpeed' in o) GS_SPEED = o.gsSpeed; if ('gsMargin' in o) GS_MARGIN = o.gsMargin; if ('gsPath' in o) GS_PATH = o.gsPath; if ('gsWall' in o) GS_WALL = o.gsWall; if ('gsRun' in o) GS_RUN = o.gsRun; if ('gsKeep' in o) GS_KEEP = o.gsKeep; if ('gsTol' in o) GS_TOL = o.gsTol; if ('gsWallRun' in o) GS_WALLRUN = o.gsWallRun; if ('gsFront' in o) GS_FRONT = o.gsFront; if ('slideWall' in o) SLIDE_WALL = o.slideWall; if ('bargeV' in o) BARGE_V = o.bargeV; if ('openR' in o) OPEN_R = o.openR; if ('openSlack' in o) OPEN_SLACK = o.openSlack; if ('openFoe' in o) OPEN_FOE = o.openFoe; if ('knockMargin' in o) KNOCK_MARGIN = o.knockMargin; if ('keepMaxD' in o) KEEP_MAXD = o.keepMaxD; if ('autoRushComing' in o) AUTO_RUSH_COMING = o.autoRushComing; if ('koSway' in o){ KO_SWAY_X = o.koSway[0]; KO_SWAY_Y = o.koSway[1]; KO_SWAY_K = o.koSway[2]; }
     if ('fkAiRead' in o) FK_AI_READ = o.fkAiRead; if ('fkAiMin' in o) FK_AI_MIN = o.fkAiMin; if ('fkAiStep' in o) FK_AI_STEP = o.fkAiStep;
     if ('fkSee' in o) FK_SEE = o.fkSee; if ('fkSeeT' in o) FK_SEE_T = o.fkSeeT; if ('fkLean' in o) FK_KEEP_LEAN = o.fkLean; if ('fkCurlRead' in o) FK_CURL_READ = o.fkCurlRead; if ('fkWall' in o) FK_WALL = o.fkWall; }};
@@ -6503,7 +6557,7 @@ function introEnd(s){
   if (s.kind !== 'guest' && s.G.pause >= 120) s.G.pause = 0;
   refS.x = 0; refS.y = -70; refS.vx = refS.vy = 0;
   sfx.whistle(0.3); if (SET.ref){ refWhistle(); refStart(s); setTimeout(() => { if (sess === s && !s.done) refAct(null, refPick(['Let\'s play!', 'Good luck!', 'Play!']), {sayMs: 1200}); }, 1450); }
-  legIntro(s);
+  legIntro(s); if (s === sess) pushInputs();
 }
 function introSkip(){ const s = sess; if (!s || !s.intro) return; if (s.kind === 'guest') introEnd(s); else s.intro.skip = true; }
 // where everyone is at time t of it (the match's own picture otherwise)
@@ -10446,7 +10500,8 @@ function clockInfo(s){
   if (s.mode && s.mode.clock) return s.mode.clock(s).concat(false);
   if (s.mode && (s.mode.kind === 'practice' || s.mode.kind === 'keeper')) return ['Practice', fmt(G.frame / 60), false];
   if (G.pause > 0) return [s.intro || s.hostIntro ? 'Walk-out' : s.kcard ? 'Controls' : G.pause < 120 ? 'Get ready' : 'Paused', clockText(G)[1], false];
-  return clockText(G);
+  const r = clockText(G); if (s.done && r[0] === 'Penalties next') r[0] = 'After penalties';   // (v31.1: it still said "next" on the results)
+  return r;
 }
 function clockText(G){
   const tl = G.cfg.timeLimit, t = G.time;
@@ -10579,6 +10634,15 @@ const TOOLP = ['teamPanel', 'puPanel', 'keysPanel'];   // the set-up panels: one
 // understand"): each update a short headline, each change one short line: [kind, where, what]. Kinds: new, fix, better,
 // change. Every release adds its entry here (notes.md, release routine)
 const PATCH = [
+  {v: '31.1', d: '1 Jan 2027', title: 'Bug fixes: stuck balls and online', items: [
+    ['fix', 'Football', 'The ball no longer gets stuck between two players at the wall.'],
+    ['fix', 'Kick-off', 'Hold a key during the walk-out and your player moves as soon as the match starts.'],
+    ['fix', 'Volleyball, badminton', 'Computer teammates stop pushing each other around.'],
+    ['better', 'Online', 'If a friend drops out, their player stops, the computer takes over, and they can come back.'],
+    ['better', 'Online', 'If the host leaves a football match, the next player takes over faster.'],
+    ['fix', 'Online', 'Join during a match and you get a place in the next one.'],
+    ['fix', 'Menu', 'Esc now closes every screen.'],
+    ['fix', 'Two legs', 'The result text now goes by the total score.']]},
   {v: '31.0', d: '1 Jan 2027', title: 'Smarter computer, win chances everywhere', items: [
     ['better', 'Football', 'The computer runs up beside a ball rolling into its goal and knocks it out.'],
     ['better', 'Volleyball', 'Harder levels are really harder now, Insane most of all.'],
@@ -11502,7 +11566,9 @@ function commentLine(R, s, w){
     return R.du ? P(`${Up(W)} ${vw('take', 'takes')} the duel ${ps[w]}–${ps[1 - w]}: cooler in goal, sharper in front of it.`, `${ps[w]}–${ps[1 - w]} in the duel, and the bragging rights go to ${W}.`, `The duel goes to ${W}, ${ps[w]}–${ps[1 - w]}. Shooting and saving, ${W} had the edge.`)
       : P(`Ice in the veins: ${W} ${vw('win', 'wins')} the shootout ${ps[w]}–${ps[1 - w]}.`, `From the spot, ${W} ${vw('hold', 'holds')} firm, ${ps[w]}–${ps[1 - w]}.`);
   }
-  if (R.pa && w >= 0){ const ps = R.pens.map(r => r.filter(x => x).length); return P(`${a}–${b} after all that, and ${W} ${vw('win', 'wins')} it from the spot, ${ps[w]}–${ps[1 - w]}.`, `Level at ${a}–${b}, then ${ps[w]}–${ps[1 - w]} from the spot: the shootout goes to ${W}.`); }
+  if (R.pa && w >= 0){ const ps = R.pens.map(r => r.filter(x => x).length), l2 = Array.isArray(R.lg) && R.lg[0] === 2, at = l2 ? `${a + (+R.lg[1] || 0)}–${b + (+R.lg[2] || 0)} on the total` : `${a}–${b}`; return P(`${at} after all that, and ${W} ${vw('win', 'wins')} it from the spot, ${ps[w]}–${ps[1 - w]}.`, `Level at ${at}, then ${ps[w]}–${ps[1 - w]} from the spot: the shootout goes to ${W}.`); }
+  // (v31.1: a second leg that was drawn or lost, but won on the total: it said "You win 1–1, and deserved it")
+  if (w >= 0 && Array.isArray(R.lg) && R.lg[0] === 2 && R.score[w] <= R.score[1 - w]){ const T = [a + (+R.lg[1] || 0), b + (+R.lg[2] || 0)], tt = `${T[w]}–${T[1 - w]}`; return P(`${a}–${b} tonight, ${tt} over the two legs: ${W} ${vw('go', 'goes')} through.`, `The first leg made the difference: ${W} ${vw('go', 'goes')} through ${tt} on the total.`); }
   const cb = comebackOf(R);
   if (cb && cb.down >= 2 && w >= 0) return P(`${Up(W)} ${vw('were', 'was')} ${cb.down} down and won ${hi}–${lo}. Never count ${W === 'you' ? 'yourself' : W} out.`, `From ${cb.at.sc[w]}–${cb.at.sc[1 - w]} down to a ${hi}–${lo} win: what a turnaround by ${W}.`);
   const last = gl[gl.length - 1];
@@ -12635,7 +12701,7 @@ function notePing(id, seq){
 // v27.9 ("my screen is just in game while my friend started the game"): a guest on another version of the game than
 // the host's threw every snapshot away (they didn't fit: guestApply) and sat on the first picture. Each says its
 // version now; not the same, both are told to refresh
-const NET_VER = '31.0';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
+const NET_VER = '31.1';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
 const pingOf = id => { const v = NET.host ? NET.pingMs.get(id) : NET.pn.get(id); return typeof v === 'number' && isFinite(v) ? v : null; };
 function pingLine(){   // for the box on the pitch: "Ping · you 84 ms · Sam 120 ms"
   const L = NET.lobby; if (!L || !Array.isArray(L.pl) || !L.pl.length) return '';
@@ -12671,7 +12737,7 @@ function updatePings(){   // the numbers next to names in the lobby, updated in 
   });
 }
 setInterval(() => {
-  if (NET.on && !NET.host && NET.hostGoneAt && !sess && performance.now() - NET.hostGoneAt > (NET.handoff ? HANDOFF_MS : 4000)){ leaveOnline(); openOnline(); onErr('The host left the room.'); return; }
+  if (NET.on && !NET.host && NET.hostGoneAt && (!sess || sess.kind === 'guest' && !sess.done) && performance.now() - NET.hostGoneAt > (sess ? 45000 : NET.handoff ? HANDOFF_MS : 4000)){ leaveOnline(); openOnline(); onErr('The host left the room.'); return; }
   if (!NET.on || !NET.host || !NET.T) return;
   if (NET.rejoin && NET.rejoin.size && [...NET.rejoin.values()].some(t => t <= performance.now())){ for (const [id, t] of NET.rejoin) if (t <= performance.now()) NET.rejoin.delete(id); onPeersHost(NET.T.peers || []); }
   NET.pq++; NET.pqAt.set(NET.pq, performance.now());
@@ -12835,11 +12901,22 @@ async function peerTransport(code, asHost){
         conn.on('close', gone); conn.on('error', gone);
         return;
       }
-      conn.on('open', () => { if (T.conns.size >= 16){ conn.close(); return; } T.conns.set(conn.peer, {conn, st: {}}); try { conn.send({t: 'f', st: T.mine}); } catch (e) {} emit(); });
-      conn.on('data', m => { const c = T.conns.get(conn.peer); if (!c || !m || typeof m !== 'object') return; if (m.t === 'p' && m.p && typeof m.p === 'object' && JSON.stringify(m.p).length < 4096){ merge(c.st, m.p); emit(); } });
-      const gone = () => { if (T.conns.delete(conn.peer)) emit(); };
+      // (v31.1: a guest whose Wi-Fi went for a moment links up again under the same id. The old link's end, reported half a
+      // minute later, threw the new one out with it: they "left" in the middle of playing. Only its own entry now, and the
+      // new link starts from what was known of them, so their place doesn't change hands)
+      conn.on('open', () => { const o = T.conns.get(conn.peer); if (!o && T.conns.size >= 16){ conn.close(); return; } T.conns.set(conn.peer, {conn, st: o ? o.st : {}, at: performance.now()}); if (o && o.conn !== conn) try { o.conn.close(); } catch (e) {} try { conn.send({t: 'f', st: T.mine}); } catch (e) {} emit(); });
+      conn.on('data', m => { const c = T.conns.get(conn.peer); if (!c || c.conn !== conn || !m || typeof m !== 'object') return; c.at = performance.now(); if (m.t === 'x'){ gone(); return; } if (m.t === 'p' && m.p && typeof m.p === 'object' && JSON.stringify(m.p).length < 4096){ merge(c.st, m.p); emit(); } });
+      const gone = () => { const c = T.conns.get(conn.peer); if (c && c.conn === conn){ T.conns.delete(conn.peer); emit(); } };
       conn.on('close', gone); conn.on('error', gone);
     });
+    // v31.1: a guest answers the host's number every second, so eight silent ones mean they're gone (a closed page's link took
+    // half a minute to say so, their player running on with the last keys). Not when this page itself was asleep
+    { let last = performance.now();
+      T.watch = setInterval(() => { const now = performance.now(), slept = now - last > 3000; last = now; let ch = false;
+        for (const [id, c] of T.conns) if (slept) c.at = now; else if (now - c.at > 8000){ T.conns.delete(id); ch = true; try { c.conn.close(); } catch (e) {} }
+        if (ch) emit(); }, 1000); }
+    T.quiet = id => { const c = T.conns.get(id); return !!c && performance.now() - c.at > 2500; };
+    T.bye = () => { for (const {conn} of T.conns.values()) try { conn.send({t: 'x'}); } catch (e) {} };
     // a snapshot goes on a guest's fast link when it's open, the rest (and everything for the others) on the ordered one
     T.set = patch => {
       merge(T.mine, patch);
@@ -12858,7 +12935,7 @@ async function peerTransport(code, asHost){
   } else {
     const conn = peer.connect('pitchbrawl-' + code, {reliable: true, serialization: 'json'}); T.conn = conn;
     const wire = c => {
-      c.on('data', m => { if (T.conn !== c || !m || typeof m !== 'object') return; T.lastAt = performance.now(); if (m.t === 'f' && m.st){ T.hostSt = m.st; emit(); } else if (m.t === 'p' && m.p){ merge(T.hostSt, m.p); emit(); } });
+      c.on('data', m => { if (T.conn !== c || !m || typeof m !== 'object') return; T.lastAt = performance.now(); if (m.t === 'x'){ T.hostGone = true; emit(); } else if (m.t === 'f' && m.st){ T.hostSt = m.st; emit(); } else if (m.t === 'p' && m.p){ merge(T.hostSt, m.p); emit(); } });
       c.on('close', () => { if (T.conn === c){ T.hostGone = true; emit(); } });
       // (v27.0: and the fast link for the snapshots; a host that doesn't answer on it keeps sending them on this one)
       try {
@@ -12888,6 +12965,7 @@ async function peerTransport(code, asHost){
     // a closed page's link can take half a minute to report it; the host sends at least once a second, so six silent
     // seconds mean it's gone (v25.9: then the hand-off starts)
     T.watch = setInterval(() => { if (!T.hostGone && performance.now() - T.lastAt > 6000){ T.hostGone = true; try { T.conn.close(); } catch (e) {} emit(); } }, 1000);
+    T.bye = () => { try { T.conn.send({t: 'x'}); } catch (e) {} };
     T.set = patch => { merge(T.mine, patch); const c = T.conn; if (c && c.open){ try { c.send({t: 'p', p: patch}); } catch (e) {} } };
     T.list = () => (T.hostGone ? [] : [{id: 'host', me: false, st: T.hostSt}]).concat([{id: T.myId, me: true, st: T.mine}]);
   }
@@ -12968,7 +13046,8 @@ async function addRelayHost(T, code){
   T.rwatch = setInterval(() => { const now = performance.now(); let ch = false; for (const [id, c] of T.rconns) if (now - c.at > 9000){ T.rconns.delete(id); ch = true; } if (ch) T.emit(); }, 2000);
   T.announce = () => { const i = T.info ? T.info() : null; if (!i) return; const msg = NET.lobby && NET.lobby.hid ? '' : JSON.stringify(Object.assign(i, {t: Date.now(), r: 1})); for (const cl of cls) cl.publish(room, msg, {retain: true}); };
   T.rann = setInterval(T.announce, 10000); setTimeout(T.announce, 300);
-  const set0 = T.set, list0 = T.list, close0 = T.close;
+  const set0 = T.set, list0 = T.list, close0 = T.close, quiet0 = T.quiet;
+  T.quiet = id => { const c = T.rconns.get(id); return c ? performance.now() - c.at > 3500 : !!(quiet0 && quiet0(id)); };
   // (v27.4: a snapshot on its own goes to the relay two times in three: 20 a second, less for a public broker to queue up)
   T.rn = 0;
   T.set = patch => { set0(patch); if (!T.rconns.size) return; if (patch.s && Object.keys(patch).length === 1 && (T.rn = (T.rn + 1) % 3) === 2) return; const msg = JSON.stringify({t: 'p', p: patch}); for (const cl of cls) for (const c of T.rconns.values()) if (c.cl === cl){ cl.publish(D, msg); break; } };   // (once a broker that has guests)
@@ -13301,6 +13380,7 @@ function onPeersHost(peers){
       const team = watch || L.on === 1 ? -1 : teamCount(L, want) < L.sz ? want : teamCount(L, 1 - want) < L.sz ? 1 - want : -1;
       const row = [p.id, nm, clean(p.st.a, 2), team, watch ? 2 : undefined, p.rl ? 'r' : 'p']; L.pl.push(row);   // (5: how they're connected, for the hand-off)
       if (L.deny) L.deny = L.deny.filter(x => x[0] !== p.id);
+      if (L.on === 1 && !watch && !bk) (NET.late || (NET.late = new Set())).add(p.id);
       NET.guests.set(p.id, p.st);
       const back = bk && L.on === 1 && bk.gid === L.gid && sess && sess.kind === 'host' && reseat(sess, row, bk);
       if (bk && bk.mgr && !(L.adm || []).includes(p.id)) L.adm = (L.adm || []).concat([p.id]);
@@ -13355,7 +13435,7 @@ function moveTo(id, team){
   const L = NET.lobby, e = L.pl.find(x => x[0] === id); if (!e || e[3] === team) return false;
   if (team !== -1 && teamCount(L, team) >= L.sz){ sysChat(`${KIT[team].name} is full`); return false; }
   if (L.on === 1 && sess && sess.kind === 'host' && !seatMove(sess, id, team)) return false;
-  e[3] = team; publishLobby(); return true;
+  if (NET.late) NET.late.delete(id); e[3] = team; publishLobby(); return true;
 }
 // v25.9 mid-match moves (Haxball's room menu): leaving a team hands the place to the computer (or leaves it empty, the
 // player off the pitch); joining one takes a computer's place or an empty one
@@ -13506,7 +13586,7 @@ function hostNet(s){
   const N = {ht: 0, ring: [], rh: [], dyn: dynIndexes(s.G), xs: '', xAt: -99};
   N.beforeTick = s2 => {
     if (NET.T && NET.T.refresh) NET.T.refresh();
-    for (const p of s2.G.players) if (p.ctrl === 'remote'){ const g = NET.guests.get(p.peer); if (g) applyRemote(p, g); }
+    for (const p of s2.G.players) if (p.ctrl === 'remote'){ const g = NET.guests.get(p.peer); if (NET.T.quiet && NET.T.quiet(p.peer)){ p.seenI = -1; if (p.input) C.setInput(p, 0); } else if (g) applyRemote(p, g); }   // (v31.1: no word from them for 2.5 s: their keys let go, he stands till they're back)
   };
   N.afterTick = s2 => {
     N.ht++;
@@ -13609,9 +13689,15 @@ function applyRemote(p, g){   // a guest's keys, Haxball style: applied when the
 // game"): a manager taking everyone back to the room left the host's results open behind it (and the chat with it).
 // Back in the room, or into a new match, nothing of the last one stays up: results, comeback, shot map, the menu
 const clearMatchPanels = () => { for (const id of ['resPanel', 'cbPanel', 'mapPanel', 'gameMenu']){ const e = $(id); if (e && !e.hidden) e.hidden = true; } };
+// v31.1: who came in during the match only watched, and stayed a spectator in the next one unless moved by hand: back in the
+// room they get a place, if there is one (not someone who came to watch, or who was put in Spectators)
+function seatLate(L){
+  for (const e of L.pl) if (e[3] === -1 && NET.late && NET.late.has(e[0]) && e[4] !== 2){ const a = teamCount(L, 0), b = teamCount(L, 1), t = a <= b ? 0 : 1; if (Math.min(a, b) < L.sz) e[3] = t; }
+  NET.late = new Set();
+}
 function backToLobby(){
   rpHide(); clearMatchPanels();
-  if (NET.host){ const L = NET.lobby; L.on = 0; L.res = null; NET.T.set({s: null, rp: null}); sess = null; kitOverride = null; applyKits(); publishLobby(); }
+  if (NET.host){ const L = NET.lobby; L.on = 0; L.res = null; NET.T.set({s: null, rp: null}); sess = null; kitOverride = null; applyKits(); seatLate(L); publishLobby(); }
   else { sess = null; }
   showLobby();
 }
@@ -13686,11 +13772,15 @@ function onPeersGuest(peers){
 const HANDOFF_MS = 26000, wait = ms => new Promise(r => setTimeout(r, ms));
 function handOff(){
   if (NET.handoff || NET.host) return;
-  const L = NET.lobby, rest = L && Array.isArray(L.pl) ? L.pl.slice(1).filter(e => e[0] !== L.pl[0][0]) : [], next = rest.find(e => e[5] !== 'r') || rest[0];
+  const L = NET.lobby, rest0 = L && Array.isArray(L.pl) ? L.pl.slice(1).filter(e => e[0] !== L.pl[0][0]) : [], rest = rest0.filter(e => e[5] !== 'r').concat(rest0.filter(e => e[5] === 'r')), next = rest[0];
   if (!next) return;
   NET.handoff = {at: performance.now(), next: next[0]};
   showChatLine('', `No word from the host · ${next[0] === NET.me ? 'you take' : next[1] + ' takes'} over the room if they've gone…`);
   if (next[0] === NET.me){ setTimeout(() => { if (NET.on && !NET.host && NET.handoff) becomeHost(); }, 600); return; }
+  // (v31.1: the next one gone as well, two friends leaving together: the one after them takes over, nine seconds on, if the
+  // room's address is still free by then)
+  const my = rest.findIndex(e => e[0] === NET.me), h = NET.handoff;
+  if (my > 0 && NET.T && NET.T.kind !== 'room') setTimeout(() => { if (NET.on && !NET.host && NET.handoff === h && NET.hostGoneAt) becomeHost(); }, my * 9000);
   if (NET.T && NET.T.reconnect){
     const again = async () => { if (!NET.on || NET.host || !NET.handoff || !NET.hostGoneAt) return; if (await NET.T.reconnect()) return; if (performance.now() - NET.handoff.at < HANDOFF_MS) setTimeout(again, 1500); };
     setTimeout(again, 2000);
@@ -14396,6 +14486,10 @@ renderFriends();
 // friends see you in the menu, playing the computer or practising, and invites and friend requests reach you anywhere)
 setTimeout(() => { try { frStart(); } catch (e) {} }, 1500);
 addEventListener('pagehide', () => { try { frStop(); } catch (e) {} });
+// v31.1: closing the page says goodbye (the others saw it only when the link timed out); back from the browser's back button
+// the room is gone
+addEventListener('pagehide', () => { const T = NET.T; if (NET.on && T && (T.kind === 'peer' || T.kind === 'relay')) try { if (T.bye) T.bye(); T.close(); } catch (e) {} });
+addEventListener('pageshow', e => { if (e.persisted && NET.on && NET.T && NET.T.kind !== 'room'){ leaveOnline(); openOnline(); onErr('You left the room.'); } });
 
 // ----- lobby view -----
 function showLobby(){
@@ -14657,13 +14751,13 @@ addEventListener('keydown', e => {
       bind[p][a] = e.code; store.set('pb.keys', bind); }
     rebind = null; renderKeys(); return;
   }
-  if (typing(e)){ if (e.code === 'Escape') e.target.blur(); return; }
+  if (typing(e)){ if (e.code === 'Escape'){ e.target.blur(); if (!e.target.value && !$('sugPanel').hidden) closePanel('sugPanel'); } return; }
   if (!$('gmSure').hidden && !$('gameMenu').hidden){   // (v28.9: the menu's "are you sure?": Esc no, Enter yes)
     if (e.code === 'Escape'){ e.preventDefault(); sureClose(); return; }
     if (e.code === 'Enter' || e.code === 'NumpadEnter'){ e.preventDefault(); if (!e.repeat) $('gmSureYes').click(); return; }
   }
   // (v28.34) the walk-out: any key skips it (not one held over from before it)
-  if (sess && sess.intro && !e.repeat && $('menu').hidden && panelsClosed() && !/^(Tab|Control|Alt|Meta|OS)/.test(e.code)){ e.preventDefault(); introSkip(); return; }
+  if (sess && sess.intro && !e.repeat && $('menu').hidden && panelsClosed() && !/^(Tab|Control|Alt|Meta|OS)/.test(e.code)){ e.preventDefault(); if (isBound(e.code)) held[e.code] = true; introSkip(); return; }   // (v31.1: still held when the match starts, it counts: you stood still till you pressed it again)
   // (v30.1) the controls card: Enter, Space or a kick key plays (online, where Enter is the chat, a kick key); other keys wait
   if (kcOpen() && sess && !e.repeat && $('menu').hidden && panelsClosed()){
     const kick = PL.some(q => bind[q].kick === e.code) || e.code === 'Space';
@@ -14683,6 +14777,9 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape'){
     if (!$('plMenu').hidden){ plMenuClose(); return; }
     if (!$('gameMenu').hidden && fsBack && !inFs()) fsAgain = true;
+    // (v31.1: the panels not in the list below, the Champions Cup, the daily challenge, the shot map, What's new, Sites &
+    // your data, stayed open: Esc presses their own button, as ✕ does)
+    const top = pxTop(); if (['clPanel', 'dailyPanel', 'mapPanel', 'newsPanel', 'sitesPanel'].includes(top)){ $(PANEL_X[top]).click(); return; }
     const open = ['msgPanel', 'sugPanel', 'helpPanel', 'teamPanel', 'puPanel', 'keysPanel', 'setPanel', 'scoresPanel', 'trainPanel', 'goalsPanel', 'achPanel', 'cupPanel', 'leaguePanel', 'gameMenu'].find(id => !$(id).hidden);
     if (open){ if (open === 'trainPanel') closeTrain(); else if (open === 'goalsPanel') closeGoals(); else if (open === 'setPanel') closeSettings(); else closePanel(open); if (!sess && (open === 'cupPanel' || open === 'leaguePanel' || open === 'achPanel' || open === 'scoresPanel')) $('menu').hidden = false; }
     else if (!$('onlinePanel').hidden && !NET.on) $('onClose').click();
@@ -15199,7 +15296,7 @@ function pxTop(){   // the open panel on top (z-index, then the later one), with
 }
 function pxPlace(){ if (pxBtn.hidden) return; const r = stage.getBoundingClientRect(); pxBtn.style.top = Math.round(Math.max(r.top, 0) + 8) + 'px'; pxBtn.style.right = Math.round(Math.max(0, window.innerWidth - r.right) + 8) + 'px'; }
 function pxSync(){
-  pxSync.q = false; const id = pxTop(); pxBtn.hidden = !id; if (!id) return;
+  pxSync.q = false; const id = pxTop(); pxBtn.hidden = !id; document.body.classList.toggle('pxon', !!id); if (!id) return;
   const c = $(PANEL_X[id]).cloneNode(true); c.querySelectorAll('kbd, small, .mi, svg').forEach(k => k.remove());   // (the word only: not Resume's Esc)
   const w = (c.textContent || '').replace(/[←→✕×]/g, '').replace(/\s+/g, ' ').trim() || 'Done';
   if (pxBtn.dataset.for !== id || pxBtn.dataset.w !== w){ pxBtn.dataset.for = id; pxBtn.dataset.w = w; pxBtn.textContent = ''; const x = document.createElement('span'); x.className = 'pxx'; x.setAttribute('aria-hidden', 'true'); x.textContent = '✕'; pxBtn.append(x, ' ' + w); pxBtn.title = w + ' (or Esc)'; }
