@@ -61,7 +61,7 @@
   .wprow{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:baseline;gap:3px 12px;padding-top:6px;border-top:1px solid var(--line)}
   .wprow b{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--text)}
   .wprow small{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-  .wprow > span{display:flex;align-items:baseline;gap:6px;min-width:0} .wprow .wpr{justify-content:flex-end} .wprow .wpm{justify-content:center}
+  .wprow > span{display:flex;align-items:baseline;gap:6px;min-width:0} .wprow .wpr{justify-content:flex-end;grid-column:3} .wprow .wpm{justify-content:center}
   #game.flip .wprow .wpl,#game.flip .wprow .wpr{flex-direction:row-reverse}   /* (your side on the right: each number at its own edge) */
   .wpb{grid-column:1/-1;display:flex;height:7px;border-radius:4px;overflow:hidden;background:var(--line)}
   .wpb u{display:block;height:100%;transition:width .5s}
@@ -470,6 +470,7 @@
   /* 1v1v1 results */
   .res .tri3{display:flex;flex-direction:column;gap:6px}
   .res .tr3{display:grid;grid-template-columns:44px 26px minmax(0,1fr) auto;align-items:center;gap:10px;font-size:15px}
+  .res .tr3.two{grid-template-columns:26px minmax(0,1fr) auto} .res .grn{color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase;text-align:center}
   .res .tr3 .pl{color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
   .res .tr3 i{width:24px;height:24px;border-radius:50%;border:3px solid #111}
   .res .tr3 b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1499,7 +1500,7 @@
             <section class="ocard" id="hostOpts">
               <div class="ochead"><h3>Match settings</h3><span class="note" id="optsWho"></span></div>
               <div class="sgrid">
-                <label class="ofield"><small>Game</small><select id="hoGame"><option value="0">Match</option><option value="1">Penalties</option><option value="2">Shooting duel</option><option value="3">Volleyball</option><option value="4">Badminton</option><option value="5">Ping pong (1v1)</option><option value="6">Dodgeball</option></select></label>
+                <label class="ofield"><small>Game</small><select id="hoGame"><option value="0">Match</option><option value="1">Penalties</option><option value="2">Shooting duel</option><option value="3">Volleyball</option><option value="4">Badminton</option><option value="5">Ping pong</option><option value="6">Dodgeball</option></select></label>
                 <label class="ofield"><small>Teams</small><select id="hoSize"><option value="1">1v1</option><option value="2">2v2</option><option value="3">3v3</option><option value="4">4v4</option></select></label>
                 <label class="ofield"><small>Time</small><select id="hoTime"></select></label>
                 <label class="ofield"><small>Goals</small><select id="hoGoals"></select></label>
@@ -2958,7 +2959,7 @@ function PBCORE(){
     if (!v) v = {vx: dir * 4, vy: -6};
     o.vx = v.vx; o.vy = v.vy; o.z = 0; o.vz = 0; o.sp = 0; o.atT = 0;
     if (kind === 'smash'){ pstat(G, p).spikes = (pstat(G, p).spikes || 0) + 1; if (ev) ev.push({type:'spike', id: ++G.eventId, frame: G.frame, pid: p.id}); }
-    vbTouch(G, ST, p, ev);
+    vbTouch(G, ST, p, ev); if (G.vb) G.vb.sm = kind === 'smash';   // (v31.0: sm: this hit was a smash, for the computer)
   }
   function sideReset(G, ST){
     const D = G.discs, c = courtOf(ST), t = G.koTeam === 1 ? 1 : 0, sx = t === 0 ? -1 : 1, b = D[0];
@@ -3024,8 +3025,10 @@ function PBCORE(){
     // (v29.3) badminton and ping pong (one touch a side): once your side has had its touch, the ball goes through you
     // till it's back over (a reflex press as a weak hit dropped back to you made it two touches, a fault: the point was
     // as good as lost either way, now without the puzzling call)
+    // (v31.0: nor once it's over the net (V.lp, kept as it crosses; V.last isn't): a spike by the net is across in a tick,
+    // so the same press or the next one hit it again on their side and sent it straight up, the point thrown away)
     const N = netG(G); if (N && i === 0){ const b = G.discs[0], V = G.vb;
-      if (p && V && G.state === 1 && ((V.last === p.id && G.frame - V.lf < NG_SAME) || (N.touches === 1 && V.side === p.team && V.n >= 1 && !(N.bounce && V.bn)))) return false;
+      if (p && V && G.state === 1 && (((V.last === p.id || V.lp === p.id) && G.frame - V.lf < NG_SAME) || (N.touches === 1 && V.side === p.team && V.n >= 1 && !(N.bounce && V.bn)))) return false;
       return (N.side || !(b.z > N.reach)) && G.state < 2; }
     // (v29.0, "can u save before gettign hit in dodgeball?": yes, by timing it: kick pressed just as it comes (within
     // DB_CATCH_WIN ticks of it reaching you) and not mashed (the press before at least DB_CATCH_GAP earlier); held or
@@ -3139,7 +3142,7 @@ function PBCORE(){
         if (best){ o.vx = best[0] / best[2] * v; o.vy = best[1] / best[2] * v; }
       }
       o.lt = p.team; o.lp = p.id; o.lf = G.frame;
-      if (G.state === 1) pstat(G, p).throws = (pstat(G, p).throws || 0) + 1;
+      if (G.state < 2) pstat(G, p).throws = (pstat(G, p).throws || 0) + 1;   // (v31.0: the throw that starts the round too)
     }
   }
   function dbHit(G, ST, v, by, ev, caught){
@@ -3754,7 +3757,92 @@ function PBCORE(){
   const KMH = 11.74;   // 1 px/tick in km/h on a 40 m futsal court
 
   // ---------- ball prediction (ball alone against the walls and the static discs) ----------
+  // v31.0: nearly all the computer players' time went on this (physics() run tick by tick for a ball and the posts). Now
+  // the ball alone is moved, with the same sums in the same order (tests/path.js: the same to the last bit), and while
+  // nothing is near enough to be reached (clear: px to the nearest thing it could touch) the walls aren't looked at at all.
+  // ballPathRef is physics() itself: for what this doesn't cover (joints, moving statics, gravity, a ball that can't be
+  // moved) and for the test
   function ballPath(ST, b, n, discs){
+    const gx = b.gx || 0, gy = b.gy || 0, dm = b.damping;
+    if (ST.joints.length || gx || gy || !(b.invMass > 0) || !(dm <= 1 && dm >= 0)) return ballPathRef(ST, b, n, discs);
+    const PO = [];
+    if (discs) for (let i = 1; i < discs.length; i++){ const d = discs[i]; if (d.invMass !== 0) continue; if (d.vx || d.vy || d.gx || d.gy) return ballPathRef(ST, b, n, discs); if ((d.cMask & b.cGroup) && (d.cGroup & b.cMask)) PO.push(d); }
+    const W = colliders(ST, b.cGroup, b.cMask), pl = W.planes, sg = W.segments, ve = W.vertexes, r0 = b.radius, r2 = r0 * r0, bc = b.bCoef, ia = b.invMass;
+    const a = {x: b.x, y: b.y, vx: b.vx, vy: b.vy, sp: b.sp || 0, spA: b.spA || 0}, atMax = b.atMax || SPIN_MAX, atAdd = b.atAdd || 0;
+    let atT = b.atT > 0 && b.atAdd ? b.atT : 0, free = 0, wait = 0;
+    const out = new Array(n + 1); out[0] = {x: a.x, y: a.y, vx: a.vx, vy: a.vy};
+    for (let i = 0; i < n; i++){
+      if (atT > 0){ atT--; a.sp = Math.max(-atMax, Math.min(atMax, a.sp + atAdd)); }
+      { const vx = a.vx, vy = a.vy; a.x += vx; a.y += vy; a.vx = dm * vx; a.vy = dm * vy; if (a.sp) spin(a, 1); }
+      if (free > 0){ free--; out[i + 1] = {x: a.x, y: a.y, vx: a.vx, vy: a.vy}; continue; }
+      for (let j = 0; j < PO.length; j++){
+        const c = PO[j]; let nx = a.x - c.x, ny = a.y - c.y; const d2 = nx * nx + ny * ny, r = c.radius + r0;
+        if (0 < d2 && d2 <= r * r){
+          a.sp = 0; atT = 0;
+          const dist = Math.sqrt(d2); nx /= dist; ny /= dist;
+          let k = ia / (ia + 0); const m = (r - dist) * k; a.x += nx * m; a.y += ny * m;
+          let vn = nx * (a.vx - c.vx) + ny * (a.vy - c.vy);
+          if (0 > vn){ vn *= bc * c.bCoef + 1; k *= vn; a.vx -= nx * k; a.vy -= ny * k; }
+        }
+      }
+      for (let j = 0; j < pl.length; j++){
+        const S = pl[j]; let l = S.dist - (S.nx * a.x + S.ny * a.y) + r0;
+        if (0 < l){ a.sp = 0; atT = 0; a.x += S.nx * l; a.y += S.ny * l; l = a.vx * S.nx + a.vy * S.ny; if (0 > l){ l *= bc * S.bCoef + 1; a.vx -= l * S.nx; a.vy -= l * S.ny; } }
+      }
+      for (let j = 0; j < sg.length; j++){
+        const S = sg[j], px = a.x, py = a.y; let V, Wy, H;
+        if (isFinite(S.cf)){
+          V = px - S.cx; Wy = py - S.cy;
+          if (((0 < S.n0x * V + S.n0y * Wy) && (0 < S.n1x * V + S.n1y * Wy)) === (0 >= S.cf)) continue;
+          const L = Math.sqrt(V * V + Wy * Wy); if (L === 0) continue;
+          H = L - S.R; V /= L; Wy /= L;
+        } else {
+          const x0 = S.v0.x, y0 = S.v0.y, x1 = S.v1.x, y1 = S.v1.y, ex = x1 - x0, ey = y1 - y0, hx = px - x1, hy = py - y1;
+          if (0 >= (px - x0) * ex + (py - y0) * ey || 0 <= hx * ex + hy * ey) continue;
+          V = S.nx; Wy = S.ny; H = V * hx + Wy * hy;
+        }
+        let q = S.bias;
+        if (q === 0){ if (0 > H){ H = -H; V = -V; Wy = -Wy; } }
+        else { if (0 > q){ q = -q; H = -H; V = -V; Wy = -Wy; } if (H < -q) continue; }
+        if (H >= r0) continue;
+        a.sp = 0; atT = 0;
+        H = r0 - H; a.x += V * H; a.y += Wy * H;
+        H = V * a.vx + Wy * a.vy;
+        if (0 > H){ H *= bc * S.bCoef + 1; a.vx -= V * H; a.vy -= Wy * H; }
+      }
+      for (let j = 0; j < ve.length; j++){
+        const S = ve[j]; let l = a.x - S.x, m = a.y - S.y, t = l * l + m * m;
+        if (0 < t && t <= r2){
+          a.sp = 0; atT = 0;
+          t = Math.sqrt(t); l /= t; m /= t; t = r0 - t; a.x += l * t; a.y += m * t;
+          t = l * a.vx + m * a.vy;
+          if (0 > t){ t *= bc * S.bCoef + 1; a.vx -= l * t; a.vy -= m * t; }
+        }
+      }
+      out[i + 1] = {x: a.x, y: a.y, vx: a.vx, vy: a.vy};
+      if (wait > 0) wait--;   // (by a wall: looked again in a few ticks)
+      else { const v = Math.sqrt(a.vx * a.vx + a.vy * a.vy);
+        if (v < 1e-9) free = a.sp || atT > 0 ? 0 : clearOf(a.x, a.y, r0, PO, pl, sg, ve, 1) > 0.01 ? n : 0;
+        else { const k = Math.floor((clearOf(a.x, a.y, r0, PO, pl, sg, ve, v * (n - i)) - 1e-3) / v); if (k > 0) free = k; else wait = 3; } }
+    }
+    return out;
+  }
+  // how far (px, never more than it is) a ball of radius r0 at (x, y) can go any way before it could touch something; no
+  // need to know past max
+  function clearOf(x, y, r0, PO, pl, sg, ve, max){
+    let c = max + 1;
+    for (let j = 0; j < pl.length; j++){ const S = pl[j], d = S.nx * x + S.ny * y - S.dist - r0; if (d < c){ c = d; if (c <= 0) return 0; } }
+    for (let j = 0; j < sg.length; j++){
+      const S = sg[j], w = Math.max(r0, Math.abs(S.bias)); let d;
+      if (isFinite(S.cf)){ const V = x - S.cx, W = y - S.cy; d = Math.abs(Math.sqrt(V * V + W * W) - S.R) - w; }
+      else { const x0 = S.v0.x, y0 = S.v0.y, ex = S.v1.x - x0, ey = S.v1.y - y0, L2 = ex * ex + ey * ey; let t = L2 > 0 ? ((x - x0) * ex + (y - y0) * ey) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const X = x - x0 - t * ex, Y = y - y0 - t * ey; d = Math.sqrt(X * X + Y * Y) - w; }
+      if (d < c){ c = d; if (c <= 0) return 0; }
+    }
+    for (let j = 0; j < ve.length; j++){ const S = ve[j], X = x - S.x, Y = y - S.y, d = Math.sqrt(X * X + Y * Y) - r0; if (d < c){ c = d; if (c <= 0) return 0; } }
+    for (let j = 0; j < PO.length; j++){ const S = PO[j], X = x - S.x, Y = y - S.y, d = Math.sqrt(X * X + Y * Y) - r0 - S.radius; if (d < c){ c = d; if (c <= 0) return 0; } }
+    return c;
+  }
+  function ballPathRef(ST, b, n, discs){
     const sb = {x: b.x, y: b.y, vx: b.vx, vy: b.vy, gx: b.gx, gy: b.gy, radius: b.radius, bCoef: b.bCoef, invMass: b.invMass, damping: b.damping, cMask: b.cMask, cGroup: b.cGroup, sp: b.sp || 0, spA: b.spA || 0, spSkip: -1,
                 atT: b.atT > 0 && b.atAdd ? b.atT : 0, atAdd: b.atAdd || 0, atMax: b.atMax || SPIN_MAX};   // (aftertouch: he keeps holding what he holds now)
     const W = [sb];
@@ -3768,12 +3856,19 @@ function PBCORE(){
   }
 
   // ---------- copies and snapshots ----------
+  const own = o => Array.isArray(o) ? o.slice() : Object.assign({}, o);
   function copyGame(G){
     const C = Object.assign({}, G);
     C.discs = G.discs.map(d => Object.assign({}, d));
     C.players = G.players.map(p => Object.assign({}, p));
     C.score = G.score.slice(); C.events = []; C.ballHist = []; C.sp = G.sp ? Object.assign({}, G.sp) : null;
     if (G.vb) C.vb = Object.assign({}, G.vb);   // (v28.91: volleyball's touches)
+    // (v31.0: the copy has its own counts too. They were the real match's: each hit, throw, catch and touch of the other
+    // games, and in football the time on the ball, was counted again every time it was drawn a little ahead, 23 hits in the
+    // table for 6; and practising while the match was paused counted in it. tests/draw.js)
+    if (G.stats){ const S = C.stats = own(G.stats); for (const k in S) if (S[k] && typeof S[k] === 'object') S[k] = own(S[k]); for (const id in S.players) S.players[id] = own(S.players[id]); }
+    if (G.lastTouch) C.lastTouch = own(G.lastTouch); if (G.prevTouch) C.prevTouch = own(G.prevTouch); if (G.teamTouch) C.teamTouch = G.teamTouch.map(x => x ? own(x) : x);
+    C._ai = null;
     return C;
   }
   // Haxball's view: from the latest tick, run `frames` more (fractional) on a copy
@@ -3787,7 +3882,7 @@ function PBCORE(){
   }
 
   return {TAU, TICK, FL, IN, TEAMS, PU, KMH, limitHit, buildStadium, colliders, physics, crossesGoal, newGame, resetPositions, setInput, step, endGame, overtime, topTied,
-          copyGame, extrapolate, ballPath, playerDisc, newStats, pstat, timeUp, inArea, areaOf, ballArea, setPiece,
+          copyGame, extrapolate, ballPath, ballPathRef, playerDisc, newStats, pstat, timeUp, inArea, areaOf, ballArea, setPiece,
           NETG, ngFlight, SIDE, sidePath, sideAim, sideShot, CURVE_FADE, SLIDE: {V: SLIDE_V, T: SLIDE_T, DAMP: SLIDE_DAMP, DOWN: SLIDE_DOWN, CD: SLIDE_CD, REACH: SLIDE_REACH, LEG: SLIDE_LEG, WIN: SLIDE_WIN}, DIVE: {V: DIVE_V, RAMP: DIVE_RAMP, T: DIVE_T, DAMP: DIVE_DAMP, DOWN: DIVE_DOWN, CD: DIVE_CD, REACH: DIVE_REACH, SOLID: DIVE_SOLID}, canDive, fkNoSlide, slideAim, ballIdx, courtOf, NETG, netG, ngFlight, DB: {IDLE: DB_IDLE, LIVE: DB_LIVE, INV: DB_INV, FAST: DB_FAST}, netWinner, FK_R, fkLineOk, PA_R, PEN_SPOT, PEN_BACK, FK_CHARGE,
           fkPreview, FK_SHOW_PW, FK_AUTO, FK_HOLD, FK_HOLD_AIM, CURL, fkWallLine, fkWallSpot, autoCurl, manualCurl, curlTo, AC_BIT, INV_BIT, POWER_T, POWER_MUL, flightCross, curveMul, CURVE_LV,
           AUTO: {RANGE: AUTO_RANGE, WIDE: AUTO_WIDE, FK_WIDE, MID: AUTO_MID, IN: AUTO_IN, MAX: AUTO_MAX, K: AUTO_K, SAFE: AUTO_SAFE, FAR: AUTO_FAR, SMALL: AUTO_SMALL}, FK_CURVE};
@@ -4330,6 +4425,12 @@ function PBAI(C){
       const bx = ball.x - me.x, by = ball.y - me.y, dist = Math.hypot(bx, by);
       if (dist > 0 && dist - rr < 4 + th.pre && bx * pl.out[0] + by * pl.out[1] > (pl.press ? PRESS_SIDE : 0.1) * dist) wantKick = true;   // (pressing: a kick sideways too, not a push)
       if (wantKick && pl.press && KP_INTOFOE && intoFoe(G, D, team, ball, bx / dist, by / dist)) wantKick = false;   // (v26.9: not straight back into the man)
+    } else if (pl.mode === 'beside'){   // (v31.0, besidePlan: run up beside it, knocked the first tick that doesn't send it in)
+      const el = G.frame - mem.planAt, n = Math.max(3, Math.min(pl.n - el, P.length - 1, t.N)), q = P[n], qv = Math.hypot(q.vx, q.vy) || 1, ux = q.vx / qv, uy = q.vy / qv;
+      const ex = q.x - uy * pl.off + ux * pl.lead - me.x - me.vx * t.KD[n], ey = q.y + ux * pl.off + uy * pl.lead - me.y - me.vy * t.KD[n], l = Math.hypot(ex, ey);
+      v = l > 0.5 ? [me.vx + ex / l * t.vmax, me.vy + ey / l * t.vmax] : [me.vx, me.vy];
+      const bx = ball.x - me.x, by = ball.y - me.y, dist = Math.hypot(bx, by);
+      if (dist > 0 && dist - rr < 4 && !sweepIn(G, ST, t, ball, [bx / dist, by / dist], goalOf(ST, team))) wantKick = true;
     } else if (pl.mode === 'ball'){
       // approach the contact point; walk round the ball if on the wrong side
       const n = Math.max(1, Math.min(pl.n - (G.frame - mem.planAt), P.length - 1)), Pn = P[n], Dx = pl.D[0], Dy = pl.D[1];
@@ -4661,6 +4762,7 @@ function PBAI(C){
     // goalSideReach); going straight for it there, I ran into his side: 2v2, won it 20-34 times in 40 (t_tackle.js WALL=1 SIZE=2))
     const carrier = GS_REACH && fd && Math.hypot(fd.x - ballNow.x, fd.y - ballNow.y) < rr + 12 ? fd : null;
     const wallRun = GS_WALLRUN && carrier && Math.hypot(carrier.vx, carrier.vy) > GS_RUN && Math.abs(ballNow.y) > C.ballArea(ST).y - GS_WALL && goalSideBy(me, ballNow, own) < GS_FRONT && !(mem.wait > th.patience);
+    if (iChase){ const bs = besidePlan(G, ST, t, p, P, team, rr, mates, own); if (bs) return bs; }
     if (iChase && !wallRun && (nMe <= nFoe + aggr || nMe < 6 || mem.wait > th.patience || barge)){
       const a = attackPlan(G, ST, t, p, th, L, mem, P, team, own, opp, oppGoal, dir, rr, nMe, nFoe, mates, foes);
       if (barge && a.mode === 'ball') a.barge = foeBest.id;
@@ -5027,6 +5129,50 @@ function PBAI(C){
       if (shotOnGoal(ST, S, g) >= 0) return true;
     }
     return false;
+  }
+  // v31.0: behind a ball rolling into my goal, the sweep above still came at it from straight behind, where a kick only
+  // sends it in faster. tests/owngoal.js: 1v1 Insane let in 139 of 300 it had the time to reach; running up beside it and
+  // knocking it out sideways saves three quarters of them. Here: a few spots beside it (BES_OFF px to either side, BES_LEAD
+  // px ahead) are run in my head, the one from which a kick that doesn't go in comes soonest is taken
+  let BESIDE = 1;
+  const BES_OFF = [20, 13, 27, 0], BES_LEAD = [0, -8, 10, 22];
+  function besideRun(G, ST, t, me, P, team, gT, rr){
+    const ownG = goalOf(ST, team), end = Math.min(gT, P.length - 2, t.N), b0 = G.discs[0]; let best = null;
+    const gx = (ownG.x0 + ownG.x1) / 2, gy0 = Math.min(ownG.y0, ownG.y1) - 4, gy1 = Math.max(ownG.y0, ownG.y1) + 4;
+    for (const off of BES_OFF) for (const lead of BES_LEAD) for (const sg of off ? [1, -1] : [1]){
+      const at = k => { const q = P[k], v = Math.sqrt(q.vx * q.vx + q.vy * q.vy) || 1, ux = q.vx / v, uy = q.vy / v; return [q.x - uy * sg * off + ux * lead, q.y + ux * sg * off + uy * lead]; };
+      let n = end; for (let k = 1; k <= end; k++){ const q = at(k), x = q[0] - me.x - me.vx * t.KD[k], y = q[1] - me.y - me.vy * t.KD[k]; if (x * x + y * y <= t.F[k] * t.F[k]){ n = k; break; } }
+      let x = me.x, y = me.y, vx = me.vx, vy = me.vy; const lim = best ? best.i : end;
+      for (let i = 1; i < lim; i++){
+        const k = Math.max(n, Math.min(end, i + 2)), q = at(k), r = k - i + 1, ex = q[0] - x - vx * t.KD[r], ey = q[1] - y - vy * t.KD[r], el = Math.sqrt(ex * ex + ey * ey);
+        if (el > 0.5){ vx += ex / el * t.a; vy += ey / el * t.a; }
+        x += vx; y += vy; vx *= t.k; vy *= t.k;
+        const B = P[i], bx = B.x - x, by = B.y - y, d = Math.sqrt(bx * bx + by * by);
+        if (d < rr - 5) break;   // (into it: it would be shoved on)
+        if (d - rr >= 3) continue;
+        // straight on from here, in between the posts? then it's no good (the rest, off the walls, by sweepIn)
+        const kx = B.vx + bx / d * t.kickV, ky = B.vy + by / d * t.kickV, f = (gx - B.x) / kx;
+        if (f > 0 && f < 100){ const yy = B.y + ky * f; if (yy > gy0 && yy < gy1) continue; }
+        if (sweepIn(G, ST, t, {x: B.x, y: B.y, vx: B.vx, vy: B.vy}, [bx / d, by / d], ownG)) continue;
+        best = {i, n, off: off * sg, lead}; break;
+      }
+    }
+    return best;
+  }
+  function goingInAt(G, ST, P, g){   // tick the ball (left alone) goes in, or -1; past the end of P too
+    const a = shotOnGoal(ST, P, g); if (a >= 0 || !SWEEP_EXT) return a;
+    const e = P[P.length - 1], b0 = G.discs[0]; if (!(Math.hypot(e.vx, e.vy) > 0.3)) return -1;
+    const c = shotOnGoal(ST, C.ballPath(ST, {x: e.x, y: e.y, vx: e.vx, vy: e.vy, gx: 0, gy: 0, radius: b0.radius, bCoef: b0.bCoef, invMass: b0.invMass, damping: b0.damping, cMask: b0.cMask, cGroup: b0.cGroup}, SWEEP_EXT, G.discs), g);
+    return c >= 0 ? P.length - 1 + c : -1;
+  }
+  function besidePlan(G, ST, t, p, P, team, rr, mates, own){
+    if (!BESIDE || G.state !== 1) return null;
+    const me = G.discs[p.di], gT = goingInAt(G, ST, P, goalOf(ST, team)); if (gT < 2) return null;
+    // only from behind it: my way to where I'd meet it goes the way it's rolling (coming at me, it's met from in front as ever)
+    const q = P[Math.min(gT, P.length - 1)], b = P[0], v = Math.hypot(b.vx, b.vy); if (v < 0.3 || ((b.x - me.x) * b.vx + (b.y - me.y) * b.vy) / v < -rr * 0.35) return null;
+    const kp = mates.find(m => m.role === 'keeper' && m.ctrl !== 'gone'); if (kp && intercept(t, G.discs[kp.di], P, rr, 2) < gT) return null;   // (his)
+    const r = besideRun(G, ST, t, me, P, team, gT, rr);
+    return r ? {mode: 'beside', n: r.n, off: r.off, lead: r.lead, kind: 'clear', br: 'beside', D: [1, 0]} : null;
   }
   function sweepDir(G, ST, t, p, B, team, dir){
     const b0 = G.discs[0], rr = b0.radius + ST.pp.radius, ownG = goalOf(ST, team), om = mid(ownG), bt = B.t || 0, me = G.discs[p.di];
@@ -5632,6 +5778,7 @@ function PBAI(C){
   // point. By level how often it reads it (SIDE_LEAVE); the landing judged give or take SIDE_JUDGE px, so a ball near the
   // line is sometimes played when out, or left when in
   const SIDE_LEAVE = [0.25, 0.7, 0.88, 0.97], SIDE_JUDGE = [14, 9, 5, 2];
+  let SPIKE_MISS = [0.85, 0.65, 0.5, 0.35], SPIKE_D = 75, SM_RUN = 2.5, SM_UP = 9;   // (v31.0: to get under a smash: px a tick, and the ticks a jump needs)
   function sideThink(G, ST, p, L, mem){
     const D = G.discs, me = D[p.di], b = D[0], c = C.courtOf(ST), S = C.SIDE[G.cfg.game], N = C.NETG[G.cfg.game], F = c.H, NT = F - c.net;
     const sx = p.team === 0 ? -1 : 1, dir = -sx, reach = me.radius + b.radius + S.gap - 3, V = G.vb || {};
@@ -5666,7 +5813,10 @@ function PBAI(C){
       if (mem.leaveT === V.tid && mem.leave) return sideX(me, home);
     }
     let tx = P[hi].x;
-    if (V.tid != null && mem.missK !== V.tid){ mem.missK = V.tid; const fast = Math.hypot(b.vx, b.vy) > 6; mem.miss = V.lt !== p.team && rnd(mem) < L.miss * (fast ? SIDE_FAST_MISS : 1) ? (rnd(mem) < 0.5 ? -1 : 1) * L.missD * 1.2 : 0; }   // (v29.3: a spike, more often)
+    // (v31.0: in volleyball a spike is read wrong SPIKE_MISS of the time, by SPIKE_D: it used to beat the computer only
+    // because of the run to the net below; without that a spike was always dug and a Hard rally went on for minutes)
+    if (V.tid != null && mem.missK !== V.tid){ mem.missK = V.tid; const sp = V.sm && N.touches > 1, side = rnd(mem) < 0.5 ? -1 : 1;
+      mem.miss = V.lt !== p.team && rnd(mem) < (sp ? SPIKE_MISS[lvl] : L.miss * SIDE_FAST_MISS) ? side * (sp ? SPIKE_D : L.missD * 1.2) : 0; }
     if (V.lt !== p.team) tx += mem.miss || 0;
     // the one of us who gets there first plays it (the one who just played it only if nobody else can)
     const raw = q => Math.abs(D[q.di].x - tx) / 2.5 + 8;
@@ -5675,8 +5825,10 @@ function PBAI(C){
     // a smash: will it be high by the net within a jump? then under it, and jump as it comes
     let sm = -1; if (rnd(mem) < 1 && (mem.smT !== V.tid)){ mem.smT = V.tid; mem.smOk = rnd(mem) < [0.08, 0.25, 0.6, 0.9][lvl]; }
     // (within a jump's reach: the top of my jump, less my reach; falling through it by the net on my side)
+    // (v31.0: and only one it can get under in time. A spike of theirs comes down past the net too, so it ran in to smash
+    // that one back, never got there, and the ball landed behind it: Insane, who tries most, lost 1v1 volleyball to Hard, 40-60)
     const pg = ST.pp.gy || 0.36, top = F - me.radius - S.jump * S.jump / (2 * pg) - reach + 4;
-    if (mem.smOk) for (let i = 0; i < Math.min(P.length, 90); i++){ const q = P[i]; if (q.x * sx > 4 && Math.abs(q.x) < S.smashD * 0.8 && q.y < NT - 4 && q.y > top && q.vy > 0){ sm = i; break; } }
+    if (mem.smOk) for (let i = 0; i < Math.min(P.length, 90); i++){ const q = P[i]; if (q.x * sx > 4 && Math.abs(q.x) < S.smashD * 0.8 && q.y < NT - 4 && q.y > top && q.vy > 0 && (!ground || Math.abs(me.x - q.x) / SM_RUN + SM_UP <= i)){ sm = i; break; } }
     const mate = mates.find(q => q !== p), used = V.side === p.team ? V.n : 0;
     const setIt = N.touches > 1 && !!mate && used === 0 && Math.abs(tx) > c.W * 0.35;
     if (sm >= 0){
@@ -5789,7 +5941,7 @@ function PBAI(C){
     const wy = hy + Math.sin(G.frame / (armed ? 45 : 70) + p.id * 1.7) * c.H * (armed ? 0.45 : 0.35);
     return keysTo(me, sx * c.W * (armed ? 0.8 : 0.62), Math.max(-c.H + 20, Math.min(c.H - 20, wy)));
   }
-  return {LEVELS, SPEC, DEFAULT, clampBrain, think, gameThink, T, pathSlack, tune(o){ if (o.pre != null) KEEP_PRE = o.pre; if (o.reach != null) KEEP_REACH = o.reach; if (o.claim != null) KEEP_CLAIM = o.claim; if (o.sweep != null) KEEP_SWEEP = o.sweep; if (o.detour != null) KEEP_DETOUR = o.detour;
+  return {LEVELS, SPEC, DEFAULT, clampBrain, think, gameThink, T, pathSlack, tune(o){ if (o.beside != null) BESIDE = o.beside; if (o.spikeMiss) SPIKE_MISS = o.spikeMiss; if (o.spikeD != null) SPIKE_D = o.spikeD; if (o.pre != null) KEEP_PRE = o.pre; if (o.reach != null) KEEP_REACH = o.reach; if (o.claim != null) KEEP_CLAIM = o.claim; if (o.sweep != null) KEEP_SWEEP = o.sweep; if (o.detour != null) KEEP_DETOUR = o.detour;
     if ('far' in o) KEEP_FAR = o.far; if ('farClaim' in o) KEEP_FAR_CLAIM = o.farClaim; if ('press' in o) PRESS_SHOT = o.press; if ('pressRange' in o) PRESS_RANGE = o.pressRange; if ('floor' in o) SHOT_FLOOR = o.floor;
     if ('corner' in o) CORNER_W = o.corner; if ('lineup' in o) LINEUP_SHOT = o.lineup; if ('lineupN' in o) LINEUP_N = o.lineupN; if ('wall' in o) WALL_PASS = o.wall; if ('wallBonus' in o) WALL_BONUS = o.wallBonus; if ('shotTol' in o) SHOT_TOL = o.shotTol; if ('wallAhead' in o) WALL_AHEAD = o.wallAhead; if ('knockRange' in o) KNOCK_RANGE = o.knockRange;
     if ('thru' in o) THRU_PASS = o.thru; if ('thruAhead' in o) THRU_AHEAD = o.thruAhead; if ('recvReact' in o) RECV_REACT = o.recvReact; if ('passAdv' in o) PASS_ADV = o.passAdv;
@@ -6234,6 +6386,7 @@ function myTeamHere(){ const s = sess; if (!s || !s.G || !s.locals || !s.locals.
 // mirrored" and "mirrored", whatever side you were on: on White, Left showed you on the right. Now they're where your
 // team plays on your screen: Left, your side on the left going right (what Auto was, and the default); Right, the other way
 const sideFlip = () => !ST.tri && (SET.side === 1 ? myTeamHere() === 0 : myTeamHere() === 1);
+const scoreNow = G => sideFlip() ? `${G.score[1]}–${G.score[0]}` : `${G.score[0]}–${G.score[1]}`;   // (v31.0: written the way round the board on your screen shows it)
 const sideBits = b => sideFlip() ? (b & ~12) | (b & 4 ? 8 : 0) | (b & 8 ? 4 : 0) : b;   // (kick 16 and slide 32 pass through)
 // v28.6 ("when im on 2 player inperson, fix the reverse thing aswell its so weird"): a free kick's (or penalty's) left
 // and right pick the curl to the kicker's left or right, so for whoever goes leftward on the screen they came out the
@@ -6491,7 +6644,7 @@ function tick(s){
   for (const e of G.events){ onEvent(s, e); if (e.type === 'goal'){ if (!s.matchG) fullGoal(s, e.team >= 0 ? e.team : e.def != null ? e.def : 0, e.pid != null ? nameOf(s, playerById(G, e.pid)) : '', e.og, e.kmh); } else if (e.type === 'reset' && s.full && !s.matchG) s.full.cut = G.frame; }
   if (s.mode && s.mode.after) s.mode.after(s);
   if (!s.mode){
-    if (G.cfg.timeLimit > 0 && G.state === 1 && !s.lastMin && G.time >= G.cfg.timeLimit * 60 - 60 && G.time < G.cfg.timeLimit * 60 && G.cfg.timeLimit > 1){ s.lastMin = true; say(`Last minute! ${G.score[0] === G.score[1] ? 'All square' : KIT[G.score[0] > G.score[1] ? 0 : 1].name + ' ahead'}, ${G.score[0]}–${G.score[1]}`); }
+    if (G.cfg.timeLimit > 0 && G.state === 1 && !s.lastMin && G.time >= G.cfg.timeLimit * 60 - 60 && G.time < G.cfg.timeLimit * 60 && G.cfg.timeLimit > 1){ s.lastMin = true; say(`Last minute! ${G.score[0] === G.score[1] ? 'All square' : KIT[G.score[0] > G.score[1] ? 0 : 1].name + ' ahead'}, ${scoreNow(G)}`); }
     const ot = C.overtime(G) && (G.cfg.tie === 1 ? G.state < 3 : G.score[0] === G.score[1]);
     if (ot && !s.lastOt){ say(G.cfg.tie === 1 ? `Extra time! ${fmt(G.cfg.otLen)}, played in full: penalties if it's still level after it.` : 'Overtime! Next goal wins.'); sfx.whistle(0.5); }
     s.lastOt = ot;
@@ -6518,7 +6671,7 @@ function startShootout(s){
   s.mode = pensMode(twoP(s.cfg), s.kind === 'host'); s.mode.afterMatch = true; s.mode.init(s);
   const agg = G.cfg.agg ? ` (${legTot(G, 0)}–${legTot(G, 1)} on aggregate)` : '';
   fx.goal = fx.moment = null; s.msg = {text: 'PENALTIES', sub: (G.cfg.tie === 1 ? 'still level after extra time' : 'level at full time') + (agg ? ' on aggregate' : ''), until: s.ticks + 110, team: -1}; s.mode.pe.mid++;
-  sfx.whistle(0.8); say(`${G.score[0]}–${G.score[1]}${agg}: penalties! Five each, one touch, everyone takes a turn`, 1);
+  sfx.whistle(0.8); say(`${scoreNow(G)}${agg}: penalties! Five each, one touch, everyone takes a turn`, 1);
   if (s.kind === 'host') sysChat(`Level ${G.score[0]}–${G.score[1]}: penalties! Five each, one touch, everyone takes a turn to shoot and keep goal`);
   pushInputs();
 }
@@ -6574,7 +6727,7 @@ function onEvent(s, e){
     else { goalFx(e.team, e.kmh, e.record, e.og ? who + ' (own goal)' : who, !!e.post, late, timeLeft(G), undefined, !!e.slide && !e.og, e.m); if (fx.goal) fx.goal.tag = e.tag; }
     if (!s.mode){
       const lead = G.score[e.team] - G.score[1 - e.team];
-      say(e.og ? `${late ? LATE_WORDS[late][1] + ': o' : 'O'}wn goal${who ? ' by ' + who.replace(/ \(own goal\)$/, '') : ''}! ${G.score[0]}–${G.score[1]}${lead > 0 ? ', ' + KIT[e.team].name + ' ahead' : lead === 0 ? ', all square' : ''}` :
+      say(e.og ? `${late ? LATE_WORDS[late][1] + ': o' : 'O'}wn goal${who ? ' by ' + who.replace(/ \(own goal\)$/, '') : ''}! ${scoreNow(G)}${lead > 0 ? ', ' + KIT[e.team].name + ' ahead' : lead === 0 ? ', all square' : ''}` :
           `${late ? LATE_WORDS[late][0] + ' ' : e.slide ? 'SLIDE FINISH! ' : e.post ? 'BANGER, in off the post! ' : e.kmh >= 85 ? 'What a strike! ' : (e.arr != null ? e.arr : e.kmh) < 30 ? 'It trickles in! ' : 'GOAL! '}${who || KIT[e.team].name} · ${e.m ? e.m + ' m, ' : ''}${Math.round(e.kmh)} km/h${e.assist != null ? ', assist ' + nameOf(s, playerById(G, e.assist)) : ''}${e.tag ? ' · ' + e.tag.toLowerCase() : ''}`);
       s.replayFrom = Math.max(0, s.ticks - 170); s.replayTo = s.ticks + 40;
     }
@@ -7600,11 +7753,13 @@ const GAME_HOW = {volley: 'Volleyball: ← → run, ↑ jump, kick as the ball r
   badminton: 'Badminton: ← → run, ↑ jump, kick as it reaches you. Towards the net: deep, away: drop shot. Jump on a high one: smash · 1 hit a side · first to 11, win by 2',
   pong: 'Ping pong: let it bounce once, then kick. Up / down: wide. Towards the net: deep · first to 11, win by 2',
   dodge: 'Dodgeball: kick to throw. A hit costs a life. Kick right as a throw hits you: catch. Yellow core: hard to catch · first to 3 rounds'};
+// (v31.0: "You is OUT", "point to You", "on You's side": one person's name takes wins / is, You takes win / are, a team win)
+const whose = n => n === 'You' ? 'your' : `${n}'s`, toWhom = n => n === 'You' ? 'you' : n, verbOf = (n, one, many) => n === 'You' ? many : one;
 const GAME_WHY = {
-  kill: ['POINT', (w, l) => `${w} put it down`], drop: ['POINT', (w, l) => `it dropped on ${l}'s side`], out: ['OUT', (w, l) => `point to ${w}`],
-  touches: ['FAULT', (w, l, g) => `${g === 'volley' ? 'four touches' : 'two touches'}: point to ${w}`], early: ['FAULT', (w, l) => `hit before the bounce: point to ${w}`],
-  own: ['FAULT', (w, l) => `down on ${l}'s own half: point to ${w}`], twice: ['POINT', (w, l) => `two bounces: point to ${w}`], missed: ['POINT', (w, l) => `${l} missed it`],
-  round: ['ROUND', (w, l) => `${w} win the round`]};
+  kill: ['POINT', (w, l) => `${w} put it down`], drop: ['POINT', (w, l) => `it dropped on ${whose(l)} side`], out: ['OUT', (w, l) => `point to ${toWhom(w)}`],
+  touches: ['FAULT', (w, l, g) => `${g === 'volley' ? 'four touches' : 'two touches'}: point to ${toWhom(w)}`], early: ['FAULT', (w, l) => `hit before the bounce: point to ${toWhom(w)}`],
+  own: ['FAULT', (w, l) => `down on ${whose(l)} own half: point to ${toWhom(w)}`], twice: ['POINT', (w, l) => `two bounces: point to ${toWhom(w)}`], missed: ['POINT', (w, l) => `${l} missed it`],
+  round: ['ROUND', (w, l, g, one) => `${w} ${one && w !== 'You' ? 'wins' : 'win'} the round`]};
 // v29.0 ("add a tutorial for each mode"): a short one for each of the other games, played for real against the computer
 // on Easy with a box of steps over the court that tick off as you do them (Skip step on the harder ones, Skip tutorial).
 // It starts the first time you play a game (pb.gtut.<game> not set), and from the Tutorial button under Play
@@ -7766,23 +7921,24 @@ function netCall(G){
 function gameMode(game, online){
   const M = {kind: 'game', game, online: !!online, pts: {}, err: {}, list: [], rounds: 0};
   const nameT = (s, t) => { const ps = s.G.players.filter(q => q.team === t && q.ctrl !== 'gone'); return ps.length === 1 ? nameOf(s, ps[0]) : KIT[t].name; };
+  const alone = (s, t) => s.G.players.filter(q => q.team === t && q.ctrl !== 'gone').length === 1;
   M.point = (s, team, pid, why) => {
     const G = s.G, p = pid != null ? playerById(G, pid) : null, W = GAME_WHY[why] || GAME_WHY.kill, w = nameT(s, team), l = nameT(s, 1 - team);
     if (p){ if (p.team === team) M.pts[p.id] = (M.pts[p.id] || 0) + 1; else M.err[p.id] = (M.err[p.id] || 0) + 1; }
     M.list.push({t: Math.floor(G.time), team, why, who: p ? nameOf(s, p) : ''});
     if (game === 'dodge') M.rounds++;
-    const sub = W[1](w, l, game) + ` · ${G.score[0]}–${G.score[1]}`;
+    const line = W[1](w, l, game, alone(s, team)), sub = line + ` · ${scoreNow(G)}`;
     s.msg = {text: W[0], sub, until: s.ticks + 100, untilMs: performance.now() + 1700, team};
     sfx.whistle(game === 'dodge' ? 0.9 : 0.45);
     const lead = Math.max(...G.score), sl = G.cfg.scoreLimit;
-    say(`${W[0] === 'POINT' || W[0] === 'ROUND' ? '' : W[0][0] + W[0].slice(1).toLowerCase() + ': '}${W[1](w, l, game)} · ${G.score[0]}–${G.score[1]}${game === 'dodge' ? (sl > 0 && lead === sl - 1 && G.score[0] !== G.score[1] ? ' · one round from winning' : '') : netCall(G)}`);
+    say(`${W[0] === 'POINT' || W[0] === 'ROUND' ? '' : W[0][0] + W[0].slice(1).toLowerCase() + ': '}${line} · ${scoreNow(G)}${game === 'dodge' ? (sl > 0 && lead === sl - 1 && G.score[0] !== G.score[1] ? ' · one round from winning' : '') : netCall(G)}`);
     if (game === 'dodge' || (C.netWinner ? C.netWinner(G) === team : G.score[team] >= (sl || 99))) fireworks(team, game === 'dodge' ? 3 : 2);   // (v30.0: the point that wins it, by two)
   };
   M.goal = (s, e) => M.point(s, e.team, e.pid, e.why || 'kill');
   M.hit = (s, e) => {
     const G = s.G, by = playerById(G, e.pid), v = playerById(G, e.vid);
-    if (e.caught){ sfx.save(); say(`CAUGHT! ${by ? teamName(s, by) : ''} catches it: ${v ? teamName(s, v) : 'the thrower'} ${v && v.out ? 'is out' : 'loses a life'}`); popFx('catch', e.pid, 0, 0, 0, false); }   // (v29.6: CAUGHT!, not SAVE!: a catch bounces it back and costs the thrower)
-    else { sfx.post(1.6); say(`${v ? teamName(s, v) : 'Someone'} ${e.out ? 'is OUT' : 'is hit'}${by ? ' by ' + teamName(s, by) : ''}${e.out ? '' : ` · ${e.lives} ${e.lives === 1 ? 'life' : 'lives'} left`}`); fx.shake = Math.max(fx.shake, e.out ? 7 : 4); }
+    if (e.caught){ sfx.save(); const b = by ? teamName(s, by) : 'Someone', w = v ? teamName(s, v) : 'the thrower'; say(`CAUGHT! ${b} ${verbOf(b, 'catches', 'catch')} it: ${toWhom(w)} ${v && v.out ? verbOf(w, 'is', 'are') + ' out' : verbOf(w, 'loses', 'lose') + ' a life'}`); popFx('catch', e.pid, 0, 0, 0, false); }   // (v29.6: CAUGHT!, not SAVE!: a catch bounces it back and costs the thrower)
+    else { sfx.post(1.6); const w = v ? teamName(s, v) : 'Someone'; say(`${w} ${verbOf(w, 'is', 'are')} ${e.out ? 'OUT' : 'hit'}${by ? ' by ' + toWhom(teamName(s, by)) : ''}${e.out ? '' : ` · ${e.lives} ${e.lives === 1 ? 'life' : 'lives'} left`}`); fx.shake = Math.max(fx.shake, e.out ? 7 : 4); }
     if (v){ const d = (s.view ? s.G : s.G).discs[v.di]; if (d) dustFx(d, 0, -1); }
   };
   M.ev = (s, e) => {
@@ -7793,7 +7949,7 @@ function gameMode(game, online){
     else if (e.type === 'net') sfx.post(0.8);
     else if (e.type === 'bounce') sfx.kick(1.2);
   };
-  M.end = (s, e) => { const G = s.G; if (e.winner >= 0){ fireworks(e.winner, 7); say(`${nameT(s, e.winner)} win${G.players.filter(q => q.team === e.winner).length === 1 && nameT(s, e.winner) === 'You' ? '' : 's'} ${G.score.join('–')}!`); } else say(`It ends level: ${G.score.join('–')}`); };
+  M.end = (s, e) => { const G = s.G; if (e.winner >= 0){ fireworks(e.winner, 7); say(`${nameT(s, e.winner)} win${alone(s, e.winner) && nameT(s, e.winner) !== 'You' ? 's' : ''} ${G.score.join('–')}!`); } else say(`It ends level: ${G.score.join('–')}`); };
   M.after = s => {
     const G = s.G;
     const ot = C.overtime(G) && G.score[0] === G.score[1]; if (ot && !s.lastOt){ say(game === 'dodge' ? 'Time! The next round wins it.' : 'Time! The next point wins it.'); sfx.whistle(0.5); } s.lastOt = ot;
@@ -7802,7 +7958,7 @@ function gameMode(game, online){
   M.clock = s => {
     const G = s.G, tl = G.cfg.timeLimit, t = G.time;
     if (G.pause > 0) return [s.kcard ? 'Controls' : G.pause < 120 ? 'Get ready' : 'Paused', tl > 0 ? fmt(Math.max(0, Math.ceil(tl * 60 - t))) : fmt(t)];
-    const lab = game === 'dodge' ? `Round ${Math.min(G.score[0] + G.score[1] + 1, 99)}` : G.state === 0 ? 'Serve' : G.cfg.scoreLimit ? `To ${G.cfg.scoreLimit} · by 2` : GAME_NAMES[game];
+    const lab = G.state === 3 ? 'Full time' : game === 'dodge' ? `Round ${Math.min(G.score[0] + G.score[1] + 1, 99)}` : G.state === 0 ? 'Serve' : G.cfg.scoreLimit ? `To ${G.cfg.scoreLimit} · by 2` : GAME_NAMES[game];
     if (tl > 0){ if (t >= tl * 60) return [G.state < 3 && G.score[0] === G.score[1] ? 'Next wins' : 'Full time', G.state < 3 ? '+' + fmt(t - tl * 60) : '0:00']; return [lab, fmt(Math.ceil(tl * 60 - t))]; }
     return [lab, fmt(t)];
   };
@@ -7874,7 +8030,7 @@ function drawGameCourt(V, game){
   else if (game === 'pong'){ ctx.lineWidth = 1.5; ln(-W, 0, W, 0); }
   else if (game === 'dodge'){ ctx.strokeStyle = L.line; ctx.lineWidth = 4; ln(0, -H, 0, H); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 60, 0, C.TAU); ctx.stroke();
     ctx.strokeStyle = L.sub; ctx.lineWidth = 2; for (const sx of [-1, 1]) ln(sx * W * 0.45, -H, sx * W * 0.45, H);
-    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(-W, H + 12, W * 2, 40); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '700 10px Rubik, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('OUT', -W + 18, H + 16); ctx.fillText('OUT', W - 18, H + 16); }
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(-W, H + 12, W * 2, 40); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '700 10px Rubik, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; for (const x of [-W + 18, W - 18]){ ctx.save(); ctx.translate(x, H + 16); ctx.scale(Math.sign(ctx.getTransform().a) || 1, 1); ctx.fillText('OUT', 0, 0); ctx.restore(); } }   // (v31.0: it read TUO with the pitch mirrored)
   ctx.restore();
   if (NETG_OF(game)){   // the net: its shadow, the mesh, the white tape, the posts
     const NH = game === 'pong' ? H + 8 : H + 18;
@@ -7908,7 +8064,8 @@ function gameResults(R, s){
   const myTeam = me ? me.team : (sess && sess.locals && sess.locals.length === 1 && sess.G ? (playerById(sess.G, sess.locals[0].pid) || {}).team : null);
   $('resTitle').textContent = w < 0 ? 'Level' : myTeam === 0 || myTeam === 1 ? (myTeam === w ? 'You win' : `${tn[w]} win${tn[w] === 'You' ? '' : 's'}`) : `${tn[w]} win${tn[w] === 'You' ? '' : 's'}`;
   const top = el('div', 'tri3');
-  for (const t of [0, 1]){ const r = el('div', 'tr3' + (t === w ? ' win' : '')), d = el('i'); d.style.background = KIT[t].img; r.append(el('span', 'pl', GAME_NAMES[g] || ''), d, el('b', null, tn[t]), el('span', 'sc', String(sc[t]))); top.append(r); }
+  top.append(el('div', 'grn', GAME_NAMES[g] || ''));
+  for (const t of [0, 1]){ const r = el('div', 'tr3 two' + (t === w ? ' win' : '')), d = el('i'); d.style.background = KIT[t].img; r.append(d, el('b', null, tn[t]), el('span', 'sc', String(sc[t]))); top.append(r); }
   box.append(top);
   const t = el('table', 'tri3t'), head = el('tr'), dodge = g === 'dodge';
   const cols = dodge ? [['Hits', 6], ['Knocked out', 8], ['Catches', 7], ['Throws', 9]] : g === 'pong' ? [['Points won', 2], ['Errors', 3], ['Hits', 4]] : [['Points won', 2], ['Errors', 3], ['Touches', 4], [g === 'badminton' ? 'Smashes' : 'Spikes', 5]];
@@ -9744,6 +9901,37 @@ function winChance(G, st){
   const v = [ints[0], ints[1], raw[2] == null ? null : ints[2]]; v.raw = raw;
   wpMemo = {key, v}; return v;
 }
+// v31.0: win chances for the other games, each by its own rules. Volleyball, badminton, ping pong: the chance of winning a
+// point from the score so far, shrunk toward even (GC_K points' worth each side), played on to the end (win by two, the
+// badminton cap). Dodgeball: rounds to the limit or the clock (GC_RT seconds a round by team size, measured with
+// tests/rates.js), and the round being played by the lives left: each hit a coin weighted by the rounds so far
+const GC_K = 24, GC_DK = 6, GC_RT = [36, 80, 100]; let gcMemo = null;
+function gameChance(G){
+  const g = G.cfg.game, sl = G.cfg.scoreLimit | 0, sc = G.score; if (!(sl > 0) || !sc || sc.length !== 2) return null;
+  const dodge = g === 'dodge', liv = [0, 1].map(t => dodge ? G.players.reduce((a, p) => a + (p.team === t && !p.out && p.ctrl !== 'gone' ? Math.max(0, p.lives | 0) : 0), 0) : 0);
+  const key = [g, sl, G.cfg.timeLimit, sc.join(), liv.join(), G.state, dodge ? Math.floor(G.time / 2) : 0].join('|'); if (gcMemo && gcMemo.key === key) return gcMemo.v;
+  let w;
+  if (!dodge){
+    const p = (sc[0] + GC_K) / (sc[0] + sc[1] + GC_K * 2), q = 1 - p, even = p * p / (p * p + q * q), memo = new Map();
+    const f = (a, b) => { const e = C.netWinner(G, [a, b]); if (e >= 0) return e === 0 ? 1 : 0;
+      if (a === b && a >= sl - 1 && g !== 'badminton') return even;
+      const k = a * 200 + b; let v = memo.get(k); if (v == null){ v = p * f(a + 1, b) + q * f(a, b + 1); memo.set(k, v); } return v; };
+    w = f(sc[0], sc[1]);
+  } else {
+    const r = (sc[0] + GC_DK) / (sc[0] + sc[1] + GC_DK * 2), hit = 0.5 + (r - 0.5) * 0.6;
+    const duel = (a, b) => a <= 0 ? 0 : b <= 0 ? 1 : hit * duel(a, b - 1) + (1 - hit) * duel(a - 1, b);   // (lives a against b)
+    const n = Math.max(1, ...[0, 1].map(t => G.players.filter(p => p.team === t && p.ctrl !== 'gone').length)), tl = G.cfg.timeLimit > 0, STEP = 5, end = 1 - Math.exp(-STEP / GC_RT[Math.min(2, n - 1)]);
+    const now = G.state === 1 && liv[0] + liv[1] > 0 ? duel(liv[0], liv[1]) : r;
+    let left = tl ? Math.max(0, Math.ceil((G.cfg.timeLimit * 60 - G.time) / STEP)) : 400, v = 0, st = new Map([[sc[0] + ',' + sc[1], {a: sc[0], b: sc[1], f: 1, m: 1}]]);   // (f: still the round being played)
+    const over = o => o.a >= sl || o.b >= sl;
+    for (; left > 0 && st.size; left--){ const nx = new Map(), add = (a, b, f, m) => { if (!(m > 1e-7)) return; if (a >= sl){ v += m; return; } if (b >= sl) return; const k = a + ',' + b + ',' + f, o = nx.get(k); if (o) o.m += m; else nx.set(k, {a, b, f, m}); };
+      for (const o of st.values()){ if (over(o)){ if (o.a >= sl) v += o.m; continue; } const pr = o.f ? now : r; add(o.a, o.b, o.f, o.m * (1 - end)); add(o.a + 1, o.b, 0, o.m * end * pr); add(o.a, o.b + 1, 0, o.m * end * (1 - pr)); }
+      st = nx; }
+    for (const o of st.values()) v += o.m * (o.a > o.b ? 1 : o.b > o.a ? 0 : o.f ? now : r);   // (time: the side ahead; level, the round that decides it)
+    w = Math.max(0, Math.min(1, v));
+  }
+  const raw = [w * 100, 100 - w * 100, null], i = wpRound([raw[0], raw[1]]), v = [i[0], i[1], null]; v.raw = raw; gcMemo = {key, v}; return v;
+}
 function myPlayers(s, V){ if (!s || !V || !s.locals) return []; return s.locals.map(L => V.players.find(p => p.id === L.pid)).filter(Boolean); }
 // v28.11 ("when paused, they can do practise by them selves online"): while an online match is paused, your screen runs
 // a copy of it where you move and kick on your own (the others stand where the pause caught them, nobody else sees it,
@@ -10278,6 +10466,14 @@ function possession(st){
   if (!tot) return [50, 0, 50];
   const pa = Math.round(a / tot * 100); return [pa, 0, 100 - pa];
 }
+// the win chances' row: [side 0, side 1, draw or null] as winChance and gameChance give them
+function wpShow(w, G){
+  const rw = w.raw || w; setText('wpN0', wpPct(rw[0], w[0])); setText('wpN1', wpPct(rw[1], w[1])); setHidden('wpMid', w[2] == null); if (w[2] != null) setText('wpND', wpPct(rw[2], w[2]));
+  { const lg = !!G.cfg.leg, k = lg ? 'win overall' : 'win'; if (shown.wpk !== k){ shown.wpk = k; document.querySelectorAll('#wpRow .wpl small, #wpRow .wpr small').forEach(e => { e.textContent = k; }); $('wpMid').querySelector('small').textContent = lg ? 'level' : 'draw';
+    $('wpRow').title = lg ? 'Two legs: the chance of each side winning the tie (both legs together) from here; level: level on the total at the end' : 'The chance of each result from here, worked out from the match so far'; } }   // (v28.21: two legs: the tie overall)
+  const key = [w[0], w[1], w[2], KIT[0].color, KIT[1].color].join();
+  if (shown.wbar !== key){ shown.wbar = key; $('wbA').style.width = w[0] + '%'; $('wbD').style.width = (w[2] || 0) + '%'; $('wbB').style.width = w[1] + '%'; $('wbA').style.background = KIT[0].color; $('wbB').style.background = KIT[1].color; }
+}
 function updateUI(){
   const s = sess;
   { const im = !!s && $('menu').hidden; if (shown.im !== im){ shown.im = im; document.body.classList.toggle('inmatch', im); } }
@@ -10312,7 +10508,8 @@ function updateUI(){
   setText('clockLabel', lab); setText('clock', txt); if (shown.ot !== ot){ shown.ot = ot; clockBox.classList.toggle('ot', ot); }
   if (shown.late !== lateKey){ shown.late = lateKey; clockBox.classList.toggle('late', lateKey > 0); clockBox.classList.toggle('end', lateKey === 2); }
   const st = s.kind === 'guest' ? s.stats : G.stats, showStats = !s.mode && !!st;
-  setHidden('stats', !showStats); if (!showStats) setHidden('wpRow', true);   // (v30.4.1: the win chances are football's; another game or a drill after a match showed that match's, frozen)
+  setHidden('stats', !showStats);
+  if (!showStats){ const w = s.mode && s.mode.kind === 'game' && !s.cfg.gtut && G.state < 3 ? gameChance(G) : null; setHidden('wpRow', !w); if (w) wpShow(w, G); }   // (v31.0: the other games have their own; a drill none)
   if (showStats){
     setText('stSh0', st.shots[0]); setText('stSh1', st.shots[1]); setText('stOn0', st.sot[0]); setText('stOn1', st.sot[1]);
     const sv = st.saves || [0, 0]; setText('stSv0', sv[0]); setText('stSv1', sv[1]);
@@ -10324,11 +10521,7 @@ function updateUI(){
     }
     { const w = realMatch(s) && G.nt !== 3 && G.state < 3 ? winChance(G, st) : null; setHidden('wpRow', !w);   // (v28.20: a row of its own, with a bar)
       if (w && s.wpLast !== w){ s.wpLast = w; const h = s.wpH || (s.wpH = []), rw = w.raw || w; if (h.length < 1200) h.push([Math.round(G.time * 10) / 10, Math.round(rw[0] * 10) / 10, Math.round(rw[1] * 10) / 10]); }   // (v28.21: the chances over the match, for the comeback screen)
-      if (w){ const rw = w.raw || w; setText('wpN0', wpPct(rw[0], w[0])); setText('wpN1', wpPct(rw[1], w[1])); setHidden('wpMid', w[2] == null); if (w[2] != null) setText('wpND', wpPct(rw[2], w[2]));
-        { const lg = !!G.cfg.leg, k = lg ? 'win overall' : 'win'; if (shown.wpk !== k){ shown.wpk = k; document.querySelectorAll('#wpRow .wpl small, #wpRow .wpr small').forEach(e => { e.textContent = k; }); $('wpMid').querySelector('small').textContent = lg ? 'level' : 'draw';
-          $('wpRow').title = lg ? 'Two legs: the chance of each side winning the tie (both legs together) from here; level: level on the total at the end' : 'The chance of each result from here, worked out from the match so far'; } }   // (v28.21: two legs: the tie overall)
-        const key = [w[0], w[1], w[2], KIT[0].color, KIT[1].color].join();
-        if (shown.wbar !== key){ shown.wbar = key; $('wbA').style.width = w[0] + '%'; $('wbD').style.width = (w[2] || 0) + '%'; $('wbB').style.width = w[1] + '%'; $('wbA').style.background = KIT[0].color; $('wbB').style.background = KIT[1].color; } } }
+      if (w) wpShow(w, G); }
     const [pa, pc, pb] = possession(st);
     setText('stPo0', pa + '%'); setText('stPo1', pb + '%'); setText('stCo', pc ? `· contested ${pc}%` : '');
     const key = [pa, pc, pb, KIT[0].color, KIT[1].color].join();
@@ -10386,6 +10579,15 @@ const TOOLP = ['teamPanel', 'puPanel', 'keysPanel'];   // the set-up panels: one
 // understand"): each update a short headline, each change one short line: [kind, where, what]. Kinds: new, fix, better,
 // change. Every release adds its entry here (notes.md, release routine)
 const PATCH = [
+  {v: '31.0', d: '1 Jan 2027', title: 'Smarter computer, win chances everywhere', items: [
+    ['better', 'Football', 'The computer runs up beside a ball rolling into its goal and knocks it out.'],
+    ['better', 'Volleyball', 'Harder levels are really harder now, Insane most of all.'],
+    ['fix', 'Volleyball, badminton', 'The computer can\'t hit the ball twice in a row any more.'],
+    ['new', 'Win chances', 'Now in volleyball, badminton, ping pong and dodgeball too.'],
+    ['new', 'Online', 'Ping pong 2v2.'],
+    ['better', 'Smoother', 'The computer thinks much faster, so fewer stutters.'],
+    ['fix', 'Result screen', 'Hits, throws and touches were counted too many times.'],
+    ['fix', 'Text', 'Backwards, cut-off and wrong wording fixed.']]},
   {v: '30.7', d: '8 Dec 2026', title: 'Smarter computer defenders', items: [
     ['fix', 'Football', 'A ball rolling into its own goal: the computer knocks it wide instead of walking round it.'],
     ['fix', 'Football', 'Far fewer own goals by the computer.']]},
@@ -12433,7 +12635,7 @@ function notePing(id, seq){
 // v27.9 ("my screen is just in game while my friend started the game"): a guest on another version of the game than
 // the host's threw every snapshot away (they didn't fit: guestApply) and sat on the first picture. Each says its
 // version now; not the same, both are told to refresh
-const NET_VER = '30.7';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
+const NET_VER = '31.0';   // (v28.11: the whole version: friends on two 28.x versions weren't told to refresh)
 const pingOf = id => { const v = NET.host ? NET.pingMs.get(id) : NET.pn.get(id); return typeof v === 'number' && isFinite(v) ? v : null; };
 function pingLine(){   // for the box on the pitch: "Ping · you 84 ms · Sam 120 ms"
   const L = NET.lobby; if (!L || !Array.isArray(L.pl) || !L.pl.length) return '';
@@ -13256,13 +13458,15 @@ function reseat(s, row, bk){
   if (!p || teamCount(L, p.team) >= L.sz) return false;
   takeSeat(s, p, row[0]); row[3] = p.team; return true;
 }
+// (v31.0) how many a side a game takes online: ping pong up to doubles (was one each, whatever the room's size)
+const gameN = (g, n) => g === 'pong' ? Math.min(2, n) : n;
 function startOnline(){
   const L = NET.lobby; if (!NET.host) return;
   clearMatchPanels();
   $('fillAi').checked = !!L.fill; L.gid++; L.on = 1; L.res = null; L.kit = [kitSel[0], kitSel[1], kitSel[0] === CUS ? custom[0] : null, kitSel[1] === CUS ? custom[1] : null]; L.pu = puSel.slice();
   L.tl = SET.time; L.sl = SET.goals; L.lv = SET.diff; L.kl = SET.dk;
   const roster = []; let id = 1;
-  const gm = isGame(L.gm) ? L.gm : null, sz = gm === 'pong' ? 1 : L.sz;   // (v28.91: the other games: nobody in goal; ping pong one each)
+  const gm = isGame(L.gm) ? L.gm : null, sz = gm ? gameN(gm, L.sz | 0) : L.sz;   // (v28.91: the other games: nobody in goal)
   for (let t = 0; t < 2; t++){
     const humans = L.pl.filter(e => e[3] === t).slice(0, sz);
     for (const e of humans){ const isMe = e[0] === NET.me; roster.push({id: id++, team: t, ctrl: isMe ? 'human' : 'remote', slot: isMe ? 'both' : null, peer: isMe ? null : e[0], role: 'striker', name: e[1], avatar: e[2], pu: gm ? 'none' : L.pu[t]}); }
@@ -13290,7 +13494,7 @@ function startOnline(){
 // the match's rules from the lobby (host and guests alike); a two-legged tie's first leg can end level, its second is
 // decided on the total (L.lg: [leg, first leg's score])
 function onlineCfg(L){
-  if (isGame(L.gm)){ const g = L.gm, r = GAME_RULES[g]; return {mode: 'online', game: g, size: g === 'pong' ? 1 : L.sz | 0, diff: L.lv | 0, timeLimit: r.tl, scoreLimit: r.sl, curve: false, slide: false, fk: false, dive: false, power: false, curveLv: 3, tie: 0, leg: 0, agg: null, draws: false}; }   // (v28.91: the other games, their own rules)
+  if (isGame(L.gm)){ const g = L.gm, r = GAME_RULES[g]; return {mode: 'online', game: g, size: gameN(g, L.sz | 0), diff: L.lv | 0, timeLimit: r.tl, scoreLimit: r.sl, curve: false, slide: false, fk: false, dive: false, power: false, curveLv: 3, tie: 0, leg: 0, agg: null, draws: false}; }   // (v28.91: the other games, their own rules)
   const pens = !!L.pm, lg = Array.isArray(L.lg) && (L.lg[0] === 1 || L.lg[0] === 2) ? L.lg : null;
   return {mode: 'online', size: L.sz | 0, diff: L.lv | 0, kOff: [0, 1, 2, 3].includes(L.kl) ? L.kl - (L.lv | 0) : 0,   // (v28.74: the computer keepers' own level)
           timeLimit: pens ? 0 : +L.tl || 0, scoreLimit: pens ? 0 : +L.sl || 0, pens, curve: !!L.cv, slide: !pens && !!L.sd, fk: !pens && !!L.sd && !!L.fk, dive: L.dv !== 0, power: !pens && !!L.pw,
@@ -13577,7 +13781,7 @@ function startGuest(L){
   guestKits(L); clearMatchPanels();
   const roster = L.ro.map(r => ({id: r[0] | 0, team: r[1] ? 1 : 0, ctrl: r[2] === 'a' ? 'ai' : r[2] === 'x' ? 'gone' : 'remote', name: clean(r[4], 16), avatar: clean(r[5], 2), role: r[6] === 'k' ? 'keeper' : 'striker', pu: Array.isArray(L.pu) && PU[L.pu[r[1] ? 1 : 0]] ? L.pu[r[1] ? 1 : 0] : 'none'}));
   useTri(false); useMap(mapKeyFor(L.mp, L.sz | 0), true);   // (v28.84: the host's pitch)
-  const gm = isGame(L.gm) ? L.gm : null; if (gm) useSpecial(gameST(gm, gameSizeK(L.mp, gm === 'pong' ? 1 : L.sz | 0)));   // (v28.91: the game's own court)
+  const gm = isGame(L.gm) ? L.gm : null; if (gm) useSpecial(gameST(gm, gameSizeK(L.mp, gameN(gm, L.sz | 0))));   // (v28.91: the game's own court)
   const cfg = onlineCfg(L), pens = !!L.pm && !gm;
   const G = C.newGame(ST, rulesOf(cfg), roster);
   const mine = L.ro.find(r => r[3] === NET.me);
@@ -14207,7 +14411,7 @@ function showLobby(){
 }
 // the file hosted on a website: an invite link opens the page with the code filled in (not inside Claude, where the page has no address of its own)
 const inviteBase = () => { try { return !inArtifact && /^https?:$/.test(location.protocol) ? location.href.split('#')[0] : ''; } catch (e) { return ''; } };
-const roomSummary = L => isGame(L.gm) ? `${GAME_NAMES[L.gm]} · ${L.gm === 'pong' ? 1 : L.sz}v${L.gm === 'pong' ? 1 : L.sz}` : L.pm ? `${L.pm === 2 ? 'Shooting duel' : 'Penalties'} · ${L.sz}v${L.sz}` : `${L.sz}v${L.sz} · ${L.tl ? L.tl + ' min' : 'no time limit'} · ${L.sl ? 'first to ' + L.sl : 'no goal limit'}${L.lgs === 2 ? ' · two legs' : ''}${L.lk ? ' · 🔒' : ''}`;
+const roomSummary = L => isGame(L.gm) ? `${GAME_NAMES[L.gm]} · ${gameN(L.gm, L.sz)}v${gameN(L.gm, L.sz)}` : L.pm ? `${L.pm === 2 ? 'Shooting duel' : 'Penalties'} · ${L.sz}v${L.sz}` : `${L.sz}v${L.sz} · ${L.tl ? L.tl + ' min' : 'no time limit'} · ${L.sl ? 'first to ' + L.sl : 'no goal limit'}${L.lgs === 2 ? ' · two legs' : ''}${L.lk ? ' · 🔒' : ''}`;
 function renderLobby(){
   try { if (!$('diffCust').hidden) diffSync(); } catch (e) {}   // (v28.74: in a room the menu's own custom-level row is away)
   if (FR.on){ frPub(); if ($('frLobby').hidden === FR.st.size > 0) renderFriends(); }
@@ -14330,7 +14534,7 @@ function joinFromLink(){   // opened from an invite link: show the online panel 
 }
 $('fillAi').addEventListener('change', () => { const v = $('fillAi').checked ? 1 : 0; if (isMgr()) sendCmd('set', 'fillAi', v); else if (NET.host) hostSet('fillAi', v); });
 // the host sets the match up in the lobby: team size, time, goals, computer level (the menu's settings follow)
-function syncHostOpts(){ const L = NET.lobby; if (!L) return; rulesSync(); const gm = isGame(L.gm) ? L.gm : null; $('hoGame').value = gm ? 3 + GAMES.indexOf(gm) : L.pm === 2 ? 2 : L.pm ? 1 : 0; $('hoTime').disabled = $('hoGoals').disabled = $('hoTie').disabled = $('hoSlide').disabled = !!L.pm || !!gm; $('hoSize').value = L.sz; $('hoTime').value = L.tl; $('hoGoals').value = L.sl; $('hoLevel').value = L.lv; $('hoLevelK').value = [0, 1, 2, 3].includes(L.kl) ? L.kl : -1; $('fillAi').checked = !!L.fill;
+function syncHostOpts(){ const L = NET.lobby; if (!L) return; rulesSync(); const gm = isGame(L.gm) ? L.gm : null; $('hoGame').value = gm ? 3 + GAMES.indexOf(gm) : L.pm === 2 ? 2 : L.pm ? 1 : 0; $('hoTime').disabled = $('hoGoals').disabled = $('hoTie').disabled = $('hoSlide').disabled = !!L.pm || !!gm; for (const o of $('hoSize').options) o.disabled = gm === 'pong' && +o.value > 2; $('hoSize').value = L.sz; $('hoTime').value = L.tl; $('hoGoals').value = L.sl; $('hoLevel').value = L.lv; $('hoLevelK').value = [0, 1, 2, 3].includes(L.kl) ? L.kl : -1; $('fillAi').checked = !!L.fill;
   $('hoTie').value = L.ti | 0; $('hoSlide').checked = !!L.sd; $('hoDive').checked = L.dv !== 0; $('hoDive').disabled = !!L.pm || !!gm; $('hoMap').value = L.mp | 0; $('hoCurve').value = curvePct(L.cv, L.cl); $('hoFk').checked = !!L.fk; $('hoFk').disabled = !!L.pm || !!gm; $('hoPower').checked = !!L.pw; $('hoPower').disabled = !!L.pm || !!gm; $('hoLegs').value = String(L.lgs === 2 ? 2 : 1); }
 function menuSync(){ $('setDiff').value = SET.dk >= 0 ? 'c' : SET.diff; $('setTime').value = SET.time; $('setGoals').value = SET.goals; $('setSide').value = SET.side; $('setTie').value = SET.tie; $('optSlide').checked = SET.slide; $('optDive').checked = SET.dive; $('setMap').value = SET.map | 0; $('optCurve').value = curvePct(SET.curve, SET.curveLv); $('optFk').checked = SET.fk; $('optPower').checked = SET.power; $('optLegs').value = String(SET.legs); rulesSync(); diffSync(); }
 // v27.1 ("the settings for personal and online dont match, fix it"): in a room, ⚙ Settings and the menu's rules show the
@@ -14362,8 +14566,8 @@ function syncSide(){ if (sideFlip() !== shownFlip) applySide(); }   // (v28.6: A
 applySide();
 // [allowed?, apply] per setting: the host's own changes and a manager's commands go through the same checks
 const HOST_SET = {
-  hoGame: [v => [0, 1, 2, 3, 4, 5, 6].includes(v), v => { NET.lobby.pm = v <= 2 ? v : 0; NET.lobby.gm = v >= 3 ? GAMES[v - 3] : null; }],   // 1: a penalty shootout, 2: a shooting duel; v28.91: 3-6 the other games (L.gm)
-  hoSize: [v => [1, 2, 3, 4].includes(v), v => { const L = NET.lobby; L.sz = v; for (const t of [0, 1]) L.pl.filter(e => e[3] === t).slice(v).forEach(e => { e[3] = -1; }); }],
+  hoGame: [v => [0, 1, 2, 3, 4, 5, 6].includes(v), v => { NET.lobby.pm = v <= 2 ? v : 0; const L = NET.lobby; L.gm = v >= 3 ? GAMES[v - 3] : null; if (L.gm === 'pong' && L.sz > 2) HOST_SET.hoSize[1](2); }],   // 1: a penalty shootout, 2: a shooting duel; v28.91: 3-6 the other games (L.gm)
+  hoSize: [v => [1, 2, 3, 4].includes(v) && !(v > 2 && NET.lobby.gm === 'pong'), v => { const L = NET.lobby; L.sz = v; for (const t of [0, 1]) L.pl.filter(e => e[3] === t).slice(v).forEach(e => { e[3] = -1; }); }],
   hoTime: [v => TIME_OPTS.includes(v), v => { NET.lobby.tl = SET.time = v; store.set('pb.time', v); }],
   hoGoals: [v => GOAL_OPTS.includes(v), v => { NET.lobby.sl = SET.goals = v; store.set('pb.goals', v); }],
   hoLevel: [v => [0, 1, 2, 3].includes(v), v => { NET.lobby.lv = SET.diff = v; store.set('pb.diff', v); }],
@@ -14415,7 +14619,7 @@ function chatPlace(){
 // old one"): moving the chat between the pitch and the room reset its scroll to the top; it now goes back to the newest
 // line, and a new line only scrolls it down when you were already at the bottom (reading back stays put)
 function chatBottom(){ const log = $('chatLog'); requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; }); }
-function sysChat(text){ addChat(['s' + Date.now() + Math.random(), '', clean(text, 100)]); }
+function sysChat(text){ addChat(['s' + Date.now() + Math.random(), '', clean(text, 200)]); }   // (v31.0: the games' how-to lines were cut off at 100)
 function addChat(x){
   NET.chat.push(x); if (NET.chat.length > 6) NET.chat.splice(0, NET.chat.length - 6);
   NET.chatSeen.add(x[0]); showChatLine(x[1], x[2]);
